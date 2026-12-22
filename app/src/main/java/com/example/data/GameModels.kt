@@ -18,40 +18,40 @@ enum class AnimalType(
         titleAr = "غنماية",
         buyLabelAr = "اشتري غنماية",
         cost = 5_000L,
-        coinValue = 750L,
+        coinValue = 100L,
         exportUsdValue = 2,
         imageRes = R.drawable.img_sheep,
-        scaleFactor = 1.0f
+        scaleFactor = 1.05f
     ),
     GOAT(
         key = "goat",
         titleAr = "ماعز",
         buyLabelAr = "اشتري ماعز",
         cost = 12_000L,
-        coinValue = 2_000L,
+        coinValue = 200L,
         exportUsdValue = 4,
         imageRes = R.drawable.img_goat,
-        scaleFactor = 0.96f
+        scaleFactor = 1.02f
     ),
     COW(
         key = "cow",
         titleAr = "بقرة",
         buyLabelAr = "اشتري بقرة",
         cost = 35_000L,
-        coinValue = 5_500L,
+        coinValue = 500L,
         exportUsdValue = 12,
         imageRes = R.drawable.img_cow,
-        scaleFactor = 1.24f
+        scaleFactor = 1.26f
     ),
     CAMEL(
         key = "camel",
         titleAr = "جمل",
         buyLabelAr = "اشتري جمل",
         cost = 80_000L,
-        coinValue = 14_000L,
+        coinValue = 1_000L,
         exportUsdValue = 30,
         imageRes = R.drawable.img_camel,
-        scaleFactor = 1.32f
+        scaleFactor = 1.34f
     );
 
     val unlockCity: CityId
@@ -183,6 +183,7 @@ data class AdBreakState(
 
 data class GameUiState(
     val isLoaded: Boolean = false,
+    val isOnline: Boolean = false,
     val coins: Long = 5_500L,
     val peakCoins: Long = 5_500L,
     val usdExport: Long = 0L,

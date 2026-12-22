@@ -243,7 +243,7 @@ fun AdBreakDialog(
                     color = PalmGreen
                 ) {
                     Text(
-                        text = "إعلان تجريبي بدون نت • استمتع بالمكافأة",
+                        text = "إعلان تجريبي • متاح مع الإنترنت",
                         style = MaterialTheme.typography.labelMedium,
                         color = Color.White,
                         modifier = Modifier.padding(horizontal = 12.dp, vertical = 5.dp)

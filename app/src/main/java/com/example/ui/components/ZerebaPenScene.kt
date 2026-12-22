@@ -153,7 +153,7 @@ fun ZerebaPenScene(
         // Depth-sorted 3D livestock sprites + bouncing coins + red sick alerts
         cityAnimals.forEach { animal ->
             val bobOffset = sin(phase + animal.id * 1.37f) * 3.5f
-            val baseDp = (98f * animal.type.scaleFactor).coerceIn(84f, 134f)
+            val baseDp = (118f * animal.type.scaleFactor).coerceIn(104f, 160f)
             val centerX = animal.normX * widthPx
             val groundY = animal.normY * heightPx
 
@@ -478,7 +478,7 @@ private fun FloatingPopupTag(
 }
 
 private fun DrawScope.drawSudaneseHorizon(city: CityId, phase: Float) {
-    val horizonY = size.height * 0.28f
+    val horizonY = size.height * 0.22f
 
     val skyColors = when (city) {
         CityId.OMDURMAN -> listOf(Color(0xFF4C80A8), Color(0xFFE7B878), Color(0xFFF6D9A5))
@@ -596,7 +596,7 @@ private fun DrawScope.drawZerebaGround(
     penLevel: Int,
     phase: Float
 ) {
-    val horizonY = size.height * 0.28f
+    val horizonY = size.height * 0.22f
     val groundStart = horizonY - 4f
 
     // Warm Sudanese earth gradient (slight green tint in Kosti, reddish sand in El Obeid)

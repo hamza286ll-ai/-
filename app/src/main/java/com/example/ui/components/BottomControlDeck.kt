@@ -16,7 +16,6 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
@@ -61,7 +60,6 @@ import com.example.data.GameUiState
 import com.example.ui.theme.AcaciaWood
 import com.example.ui.theme.CoinGold
 import com.example.ui.theme.CoinGoldBright
-import com.example.ui.theme.CoinGoldDark
 import com.example.ui.theme.CreamCard
 import com.example.ui.theme.EarthBrown
 import com.example.ui.theme.EarthBrownDark
@@ -81,13 +79,10 @@ fun BottomControlDeck(
     onWatchAd: (AdRewardType) -> Unit,
     modifier: Modifier = Modifier
 ) {
-    val primaryAnimal = state.activeCity.specialtyAnimal ?: AnimalType.CAMEL
-    val unlockedSpecies = AnimalType.entries
-
     val pulseTransition = rememberInfiniteTransition(label = "vet_pulse")
     val vetScale by pulseTransition.animateFloat(
         initialValue = 1f,
-        targetValue = 1.045f,
+        targetValue = 1.05f,
         animationSpec = infiniteRepeatable(
             animation = tween(550, easing = FastOutSlowInEasing),
             repeatMode = RepeatMode.Reverse
@@ -103,200 +98,167 @@ fun BottomControlDeck(
                     colors = listOf(EarthBrownDark, EarthBrownDeep)
                 )
             )
-            .border(width = 1.dp, color = AcaciaWood.copy(alpha = 0.6f))
+            .border(width = 1.dp, color = AcaciaWood.copy(alpha = 0.55f))
             .navigationBarsPadding()
-            .padding(horizontal = 10.dp, vertical = 10.dp),
-        verticalArrangement = Arrangement.spacedBy(8.dp)
+            .padding(horizontal = 8.dp, vertical = 6.dp),
+        verticalArrangement = Arrangement.spacedBy(6.dp)
     ) {
-        // Rewarded Ad Buttons Row (all 4 offline reward breaks!)
-        LazyRow(
-            modifier = Modifier.fillMaxWidth(),
-            horizontalArrangement = Arrangement.spacedBy(8.dp)
-        ) {
-            item {
-                AdRewardButton(
-                    title = "ضاعف القروش ×2",
-                    subtitle = if (state.isDoubleCoinsActive) "شغال ${GameFormat.timer(state.doubleCoinsRemainingSec)}" else "إعلان 30ث • 5 دقايق",
-                    icon = Icons.Rounded.AutoAwesome,
-                    accent = CoinGold,
-                    onClick = { onWatchAd(AdRewardType.DOUBLE_COINS) },
-                    modifier = Modifier
-                        .width(152.dp)
-                        .testTag("btn_ad_double_coins")
-                )
-            }
-            item {
-                AdRewardButton(
-                    title = "علف مجاني",
-                    subtitle = "إعلان 30ث • 10 دقايق",
-                    icon = Icons.Rounded.PlayCircle,
-                    accent = Color(0xFF6DD470),
-                    onClick = { onWatchAd(AdRewardType.FREE_FEED) },
-                    modifier = Modifier
-                        .width(138.dp)
-                        .testTag("btn_ad_free_feed")
-                )
-            }
-            item {
-                AdRewardButton(
-                    title = "غنماية بإعلان",
-                    subtitle = if (state.currentPenCount >= state.penCapacity) "الزريبة مليانة" else "إعلان 30ث • مجاناً",
-                    icon = Icons.Rounded.PlayCircle,
-                    accent = Color(0xFFFFD180),
-                    onClick = { onWatchAd(AdRewardType.FREE_SHEEP) },
-                    modifier = Modifier
-                        .width(138.dp)
-                        .testTag("btn_ad_free_sheep")
-                )
-            }
-            item {
-                AdRewardButton(
-                    title = "عامل بإعلان",
-                    subtitle = "إعلان 30ث • تلقائي",
-                    icon = Icons.Rounded.Engineering,
-                    accent = Color(0xFF80E27E),
-                    onClick = { onWatchAd(AdRewardType.FREE_WORKER) },
-                    modifier = Modifier
-                        .width(138.dp)
-                        .testTag("btn_ad_free_worker")
-                )
-            }
-            item {
-                AdRewardButton(
-                    title = "وسّع الزريبة",
-                    subtitle = "إعلان 30ث • +4 أماكن",
-                    icon = Icons.Rounded.Fence,
-                    accent = Color(0xFFE6B87A),
-                    onClick = { onWatchAd(AdRewardType.FREE_PEN_UPGRADE) },
-                    modifier = Modifier
-                        .width(142.dp)
-                        .testTag("btn_ad_free_pen")
-                )
-            }
-        }
-
-        // Species selector strip when multiple animal species are unlocked
-        if (unlockedSpecies.size > 1) {
+        // Show Ad Reward Pills ONLY when connected to the internet
+        if (state.isOnline) {
             LazyRow(
                 modifier = Modifier.fillMaxWidth(),
                 horizontalArrangement = Arrangement.spacedBy(6.dp)
             ) {
-                items(unlockedSpecies, key = { it.key }) { species ->
-                    val canAfford = state.coins >= species.cost && state.currentPenCount < state.penCapacity
-                    Surface(
-                        modifier = Modifier
-                            .heightIn(min = 48.dp)
-                            .clip(RoundedCornerShape(14.dp))
-                            .clickable { onBuyAnimal(species) }
-                            .testTag("chip_buy_${species.key}"),
-                        shape = RoundedCornerShape(14.dp),
-                        color = if (canAfford) Color(0xFF284F2D) else Color(0xFF332012),
-                        border = androidx.compose.foundation.BorderStroke(
-                            1.dp,
-                            if (canAfford) Color(0xFF7FD181) else AcaciaWood.copy(alpha = 0.45f)
-                        )
+                item {
+                    AdChip(
+                        label = if (state.isDoubleCoinsActive) "×2 (${GameFormat.timer(state.doubleCoinsRemainingSec)})" else "ضاعف القروش ×2",
+                        icon = Icons.Rounded.AutoAwesome,
+                        accent = CoinGold,
+                        onClick = { onWatchAd(AdRewardType.DOUBLE_COINS) },
+                        modifier = Modifier.testTag("btn_ad_double_coins")
+                    )
+                }
+                item {
+                    AdChip(
+                        label = "علف مجاني",
+                        icon = Icons.Rounded.PlayCircle,
+                        accent = Color(0xFF6DD470),
+                        onClick = { onWatchAd(AdRewardType.FREE_FEED) },
+                        modifier = Modifier.testTag("btn_ad_free_feed")
+                    )
+                }
+                item {
+                    AdChip(
+                        label = "غنماية بإعلان",
+                        icon = Icons.Rounded.PlayCircle,
+                        accent = Color(0xFFFFD180),
+                        onClick = { onWatchAd(AdRewardType.FREE_SHEEP) },
+                        modifier = Modifier.testTag("btn_ad_free_sheep")
+                    )
+                }
+                item {
+                    AdChip(
+                        label = "عامل بإعلان",
+                        icon = Icons.Rounded.Engineering,
+                        accent = Color(0xFF80E27E),
+                        onClick = { onWatchAd(AdRewardType.FREE_WORKER) },
+                        modifier = Modifier.testTag("btn_ad_free_worker")
+                    )
+                }
+                item {
+                    AdChip(
+                        label = "وسّع الزريبة",
+                        icon = Icons.Rounded.Fence,
+                        accent = Color(0xFFE6B87A),
+                        onClick = { onWatchAd(AdRewardType.FREE_PEN_UPGRADE) },
+                        modifier = Modifier.testTag("btn_ad_free_pen")
+                    )
+                }
+            }
+        }
+
+        // Compact 4-species purchase strip (all species available from any city)
+        LazyRow(
+            modifier = Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.spacedBy(6.dp)
+        ) {
+            items(AnimalType.entries, key = { it.key }) { species ->
+                val canAfford = state.coins >= species.cost && state.currentPenCount < state.penCapacity
+                Surface(
+                    modifier = Modifier
+                        .heightIn(min = 48.dp)
+                        .clip(RoundedCornerShape(14.dp))
+                        .clickable { onBuyAnimal(species) }
+                        .testTag("chip_buy_${species.key}"),
+                    shape = RoundedCornerShape(14.dp),
+                    color = if (canAfford) Color(0xFF284F2D) else Color(0xFF332012),
+                    border = androidx.compose.foundation.BorderStroke(
+                        width = if (canAfford) 1.5.dp else 1.dp,
+                        color = if (canAfford) Color(0xFF7FD181) else AcaciaWood.copy(alpha = 0.4f)
+                    )
+                ) {
+                    Row(
+                        modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp),
+                        verticalAlignment = Alignment.CenterVertically
                     ) {
-                        Row(
-                            modifier = Modifier.padding(horizontal = 10.dp, vertical = 6.dp),
-                            verticalAlignment = Alignment.CenterVertically
-                        ) {
-                            Image(
-                                painter = painterResource(species.imageRes),
-                                contentDescription = species.titleAr,
-                                contentScale = ContentScale.Fit,
-                                modifier = Modifier.size(30.dp)
+                        Image(
+                            painter = painterResource(species.imageRes),
+                            contentDescription = species.titleAr,
+                            contentScale = ContentScale.Fit,
+                            modifier = Modifier.size(32.dp)
+                        )
+                        Spacer(Modifier.width(5.dp))
+                        Column {
+                            Text(
+                                text = species.titleAr,
+                                style = MaterialTheme.typography.labelLarge.copy(fontSize = 12.sp),
+                                color = Color.White,
+                                maxLines = 1
                             )
-                            Spacer(Modifier.width(6.dp))
-                            Column {
-                                Text(
-                                    text = species.buyLabelAr,
-                                    style = MaterialTheme.typography.labelMedium,
-                                    color = Color.White
-                                )
-                                Text(
-                                    text = GameFormat.coins(species.cost),
-                                    style = MaterialTheme.typography.labelMedium.copy(fontSize = 11.sp),
-                                    color = CoinGoldBright
-                                )
-                            }
+                            Text(
+                                text = "${GameFormat.coins(species.cost)} • +${species.coinValue}",
+                                style = MaterialTheme.typography.labelMedium.copy(fontSize = 10.sp),
+                                color = CoinGoldBright,
+                                maxLines = 1
+                            )
                         }
                     }
                 }
             }
         }
 
-        // Row 1 of Core Upgrades: Buy Animal | Buy Feed | Hire Worker
+        // Single ultra-compact 4-column utility upgrade row (gives huge vertical room to the pen!)
         Row(
             modifier = Modifier.fillMaxWidth(),
-            horizontalArrangement = Arrangement.spacedBy(7.dp)
+            horizontalArrangement = Arrangement.spacedBy(5.dp)
         ) {
-            UpgradeCardButton(
-                title = primaryAnimal.buyLabelAr,
-                price = GameFormat.coins(primaryAnimal.cost),
-                sub = if (primaryAnimal == AnimalType.SHEEP) "أو بإعلان 30ث" else "+${GameFormat.coins(primaryAnimal.coinValue)} / 5ث",
-                drawableRes = primaryAnimal.imageRes,
-                icon = null,
-                canAfford = state.coins >= primaryAnimal.cost && state.currentPenCount < state.penCapacity,
-                accentColor = PalmGreenBright,
-                onClick = { onBuyAnimal(primaryAnimal) },
-                modifier = Modifier
-                    .weight(1f)
-                    .testTag("btn_buy_animal")
-            )
-            UpgradeCardButton(
-                title = "اشتري علف",
+            CompactUpgradeTile(
+                title = "علف",
                 price = GameFormat.coins(state.feedCost),
-                sub = if (state.isFeedActive) GameFormat.timer(state.feedRemainingSec) else "ضعف السرعة 10د",
-                drawableRes = null,
+                badge = if (state.isFeedActive) GameFormat.timer(state.feedRemainingSec) else null,
                 icon = Icons.Rounded.Grass,
                 canAfford = state.coins >= state.feedCost,
-                accentColor = Color(0xFF4CA64E),
+                accentColor = PalmGreenBright,
+                alertCount = 0,
                 onClick = onBuyFeed,
                 modifier = Modifier
                     .weight(1f)
                     .testTag("btn_buy_feed")
             )
-            UpgradeCardButton(
-                title = "وظف عامل",
+            CompactUpgradeTile(
+                title = if (state.workerCount > 0) "عامل (${state.workerCount})" else "عامل",
                 price = GameFormat.coins(state.workerHireCost),
-                sub = if (state.workerCount > 0) "(${state.workerCount}) • أو بإعلان" else "تلقائي • أو بإعلان",
-                drawableRes = null,
+                badge = if (state.isOnline) "أو إعلان" else null,
                 icon = Icons.Rounded.Engineering,
                 canAfford = state.coins >= state.workerHireCost,
                 accentColor = Color(0xFFC07A28),
+                alertCount = 0,
                 onClick = onHireWorker,
                 modifier = Modifier
                     .weight(1f)
                     .testTag("btn_hire_worker")
             )
-        }
-
-        // Row 2 of Core Upgrades: Upgrade Pen | Call Vet
-        Row(
-            modifier = Modifier.fillMaxWidth(),
-            horizontalArrangement = Arrangement.spacedBy(7.dp)
-        ) {
-            WideUpgradeButton(
-                title = "طور الزريبة",
+            CompactUpgradeTile(
+                title = "زريبة +4",
                 price = GameFormat.coins(state.penUpgradeCost),
-                sub = "${state.penCapacity} ← ${state.penCapacity + 4} • أو بإعلان",
+                badge = if (state.isOnline) "أو إعلان" else null,
                 icon = Icons.Rounded.Fence,
                 canAfford = state.coins >= state.penUpgradeCost,
                 accentColor = EarthBrown,
-                alertBadgeCount = 0,
+                alertCount = 0,
                 onClick = onUpgradePen,
                 modifier = Modifier
                     .weight(1f)
                     .testTag("btn_upgrade_pen")
             )
-            WideUpgradeButton(
-                title = "اطلب دكتور بيطري",
+            CompactUpgradeTile(
+                title = "دكتور",
                 price = GameFormat.coins(state.vetCost),
-                sub = if (state.totalSickCount > 0) "${state.totalSickCount} حيوان عيان!" else "كل المواشي تمام",
+                badge = null,
                 icon = Icons.Rounded.LocalHospital,
                 canAfford = state.coins >= state.vetCost && state.totalSickCount > 0,
                 accentColor = if (state.totalSickCount > 0) SickRed else PalmGreen,
-                alertBadgeCount = state.totalSickCount,
+                alertCount = state.totalSickCount,
                 onClick = onCallVet,
                 modifier = Modifier
                     .weight(1f)
@@ -313,9 +275,8 @@ fun BottomControlDeck(
 }
 
 @Composable
-private fun AdRewardButton(
-    title: String,
-    subtitle: String,
+private fun AdChip(
+    label: String,
     icon: ImageVector,
     accent: Color,
     onClick: () -> Unit,
@@ -328,142 +289,38 @@ private fun AdRewardButton(
             .clickable(onClick = onClick),
         shape = RoundedCornerShape(14.dp),
         color = Color(0xFF3E2813),
-        border = androidx.compose.foundation.BorderStroke(1.2.dp, accent)
+        border = androidx.compose.foundation.BorderStroke(1.dp, accent)
     ) {
         Row(
-            modifier = Modifier.padding(horizontal = 10.dp, vertical = 7.dp),
-            verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.Center
+            modifier = Modifier.padding(horizontal = 10.dp, vertical = 6.dp),
+            verticalAlignment = Alignment.CenterVertically
         ) {
             Icon(
                 imageVector = icon,
-                contentDescription = title,
+                contentDescription = label,
                 tint = accent,
-                modifier = Modifier.size(20.dp)
+                modifier = Modifier.size(16.dp)
             )
-            Spacer(Modifier.width(6.dp))
-            Column {
-                Text(
-                    text = title,
-                    style = MaterialTheme.typography.labelLarge.copy(fontSize = 12.sp),
-                    color = Color.White,
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis
-                )
-                Text(
-                    text = subtitle,
-                    style = MaterialTheme.typography.labelMedium.copy(fontSize = 10.sp),
-                    color = accent,
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis
-                )
-            }
+            Spacer(Modifier.width(4.dp))
+            Text(
+                text = label,
+                style = MaterialTheme.typography.labelLarge.copy(fontSize = 11.sp),
+                color = Color.White,
+                maxLines = 1
+            )
         }
     }
 }
 
 @Composable
-private fun UpgradeCardButton(
+private fun CompactUpgradeTile(
     title: String,
     price: String,
-    sub: String,
-    drawableRes: Int?,
-    icon: ImageVector?,
-    canAfford: Boolean,
-    accentColor: Color,
-    onClick: () -> Unit,
-    modifier: Modifier = Modifier
-) {
-    Surface(
-        modifier = modifier
-            .heightIn(min = 96.dp)
-            .clip(RoundedCornerShape(16.dp))
-            .clickable(onClick = onClick),
-        shape = RoundedCornerShape(16.dp),
-        color = if (canAfford) CreamCard else Color(0xFF3B2819),
-        border = androidx.compose.foundation.BorderStroke(
-            width = if (canAfford) 2.dp else 1.dp,
-            color = if (canAfford) accentColor else AcaciaWood.copy(alpha = 0.45f)
-        )
-    ) {
-        Column(
-            modifier = Modifier.padding(horizontal = 6.dp, vertical = 7.dp),
-            horizontalAlignment = Alignment.CenterHorizontally,
-            verticalArrangement = Arrangement.SpaceBetween
-        ) {
-            if (drawableRes != null) {
-                Image(
-                    painter = painterResource(drawableRes),
-                    contentDescription = title,
-                    contentScale = ContentScale.Fit,
-                    modifier = Modifier.size(34.dp)
-                )
-            } else if (icon != null) {
-                Box(
-                    modifier = Modifier
-                        .size(32.dp)
-                        .clip(CircleShape)
-                        .background(if (canAfford) accentColor else Color(0xFF5A402A)),
-                    contentAlignment = Alignment.Center
-                ) {
-                    Icon(
-                        imageVector = icon,
-                        contentDescription = title,
-                        tint = Color.White,
-                        modifier = Modifier.size(19.dp)
-                    )
-                }
-            }
-
-            Spacer(Modifier.height(2.dp))
-            Text(
-                text = title,
-                style = MaterialTheme.typography.labelLarge.copy(fontSize = 12.sp),
-                color = if (canAfford) EarthBrownDeep else Color(0xFFD9C7B2),
-                textAlign = TextAlign.Center,
-                maxLines = 1,
-                overflow = TextOverflow.Ellipsis
-            )
-            Text(
-                text = sub,
-                style = MaterialTheme.typography.labelMedium.copy(fontSize = 10.sp),
-                color = if (canAfford) accentColor else Color(0xFFA89078),
-                textAlign = TextAlign.Center,
-                maxLines = 1,
-                overflow = TextOverflow.Ellipsis
-            )
-            Spacer(Modifier.height(2.dp))
-            Box(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .clip(RoundedCornerShape(8.dp))
-                    .background(if (canAfford) CoinGold else Color(0xFF28190D))
-                    .padding(vertical = 2.dp),
-                contentAlignment = Alignment.Center
-            ) {
-                Text(
-                    text = price,
-                    style = MaterialTheme.typography.labelLarge.copy(
-                        fontSize = 11.sp,
-                        fontWeight = FontWeight.ExtraBold
-                    ),
-                    color = if (canAfford) EarthBrownDeep else Color(0xFFBFA890),
-                    maxLines = 1
-                )
-            }
-        }
-    }
-}
-
-@Composable
-private fun WideUpgradeButton(
-    title: String,
-    price: String,
-    sub: String,
+    badge: String?,
     icon: ImageVector,
     canAfford: Boolean,
     accentColor: Color,
-    alertBadgeCount: Int,
+    alertCount: Int,
     onClick: () -> Unit,
     modifier: Modifier = Modifier
 ) {
@@ -471,65 +328,59 @@ private fun WideUpgradeButton(
         Surface(
             modifier = Modifier
                 .fillMaxWidth()
-                .heightIn(min = 58.dp)
-                .clip(RoundedCornerShape(16.dp))
+                .heightIn(min = 64.dp)
+                .clip(RoundedCornerShape(14.dp))
                 .clickable(onClick = onClick),
-            shape = RoundedCornerShape(16.dp),
-            color = if (alertBadgeCount > 0) SickRed else if (canAfford) accentColor else Color(0xFF3B2819),
+            shape = RoundedCornerShape(14.dp),
+            color = if (alertCount > 0) SickRed else if (canAfford) CreamCard else Color(0xFF3B2819),
             border = androidx.compose.foundation.BorderStroke(
-                width = if (alertBadgeCount > 0 || canAfford) 2.dp else 1.dp,
-                color = if (alertBadgeCount > 0) Color.White else if (canAfford) CoinGoldBright else AcaciaWood.copy(alpha = 0.45f)
+                width = if (alertCount > 0 || canAfford) 1.6.dp else 1.dp,
+                color = if (alertCount > 0) Color.White else if (canAfford) accentColor else AcaciaWood.copy(alpha = 0.45f)
             )
         ) {
-            Row(
-                modifier = Modifier.padding(horizontal = 10.dp, vertical = 8.dp),
-                verticalAlignment = Alignment.CenterVertically
+            Column(
+                modifier = Modifier.padding(horizontal = 4.dp, vertical = 5.dp),
+                horizontalAlignment = Alignment.CenterHorizontally,
+                verticalArrangement = Arrangement.Center
             ) {
-                Box(
-                    modifier = Modifier
-                        .size(34.dp)
-                        .clip(CircleShape)
-                        .background(Color.Black.copy(alpha = 0.24f)),
-                    contentAlignment = Alignment.Center
-                ) {
-                    Icon(
-                        imageVector = icon,
-                        contentDescription = title,
-                        tint = Color.White,
-                        modifier = Modifier.size(20.dp)
-                    )
-                }
-                Spacer(Modifier.width(7.dp))
-                Column(modifier = Modifier.weight(1f)) {
-                    Text(
-                        text = title,
-                        style = MaterialTheme.typography.labelLarge.copy(fontSize = 12.sp),
-                        color = Color.White,
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis
-                    )
-                    Text(
-                        text = "$sub • $price",
-                        style = MaterialTheme.typography.labelMedium.copy(fontSize = 10.sp),
-                        color = if (alertBadgeCount > 0 || canAfford) CoinGoldBright else Color(0xFFCBB6A0),
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis
-                    )
-                }
+                Icon(
+                    imageVector = icon,
+                    contentDescription = title,
+                    tint = if (alertCount > 0) Color.White else if (canAfford) accentColor else Color(0xFFBFA890),
+                    modifier = Modifier.size(18.dp)
+                )
+                Text(
+                    text = title,
+                    style = MaterialTheme.typography.labelLarge.copy(fontSize = 11.sp),
+                    color = if (alertCount > 0) Color.White else if (canAfford) EarthBrownDeep else Color(0xFFD9C7B2),
+                    textAlign = TextAlign.Center,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis
+                )
+                Text(
+                    text = badge ?: price,
+                    style = MaterialTheme.typography.labelMedium.copy(
+                        fontSize = 10.sp,
+                        fontWeight = FontWeight.ExtraBold
+                    ),
+                    color = if (alertCount > 0) CoinGoldBright else if (canAfford) PalmGreen else CoinGold,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis
+                )
             }
         }
-        if (alertBadgeCount > 0) {
+        if (alertCount > 0) {
             Box(
                 modifier = Modifier
                     .align(Alignment.TopEnd)
-                    .size(22.dp)
+                    .size(20.dp)
                     .clip(CircleShape)
                     .background(CoinGoldBright)
                     .border(1.5.dp, SickRed, CircleShape),
                 contentAlignment = Alignment.Center
             ) {
                 Text(
-                    text = alertBadgeCount.toString(),
+                    text = alertCount.toString(),
                     style = MaterialTheme.typography.labelMedium.copy(fontWeight = FontWeight.ExtraBold),
                     color = SickRed
                 )

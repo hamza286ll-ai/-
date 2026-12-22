@@ -14,6 +14,7 @@ import com.example.data.OfflineReport
 import com.example.data.PenAnimal
 import com.example.data.SouqDatabase
 import com.example.data.SouqRepository
+import com.example.util.NetworkMonitor
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -28,8 +29,9 @@ import kotlin.random.Random
 class GameViewModel(application: Application) : AndroidViewModel(application) {
 
     private val repository = SouqRepository(SouqDatabase.getInstance(application).souqDao())
+    private val networkMonitor = NetworkMonitor(application)
 
-    private val _uiState = MutableStateFlow(GameUiState())
+    private val _uiState = MutableStateFlow(GameUiState(isOnline = networkMonitor.isCurrentlyOnline()))
     val uiState: StateFlow<GameUiState> = _uiState.asStateFlow()
 
     private var gameLoopJob: Job? = null
@@ -43,7 +45,22 @@ class GameViewModel(application: Application) : AndroidViewModel(application) {
     private var adTickAccumulator = 0f
 
     init {
+        observeConnectivity()
         loadGame()
+    }
+
+    private fun observeConnectivity() {
+        viewModelScope.launch {
+            networkMonitor.isOnlineFlow.collect { online ->
+                _uiState.update { state ->
+                    state.copy(
+                        isOnline = online,
+                        adBreak = if (online) state.adBreak else null,
+                        pendingAdOffer = if (online) state.pendingAdOffer else null
+                    )
+                }
+            }
+        }
     }
 
     private fun loadGame() {
@@ -91,6 +108,7 @@ class GameViewModel(application: Application) : AndroidViewModel(application) {
 
             _uiState.value = GameUiState(
                 isLoaded = true,
+                isOnline = networkMonitor.isCurrentlyOnline(),
                 coins = startingCoins,
                 peakCoins = startingPeak,
                 usdExport = saved.usdExport,
@@ -175,14 +193,14 @@ class GameViewModel(application: Application) : AndroidViewModel(application) {
             }
         }
 
-        // Periodic sickness chance (gentle & fun, max 1 sick per city unless large pen)
+        // Periodic sickness chance (rare & gentle so alerts don't spam)
         if (updatedState.animals.count { !it.isSick } >= 3) {
             sicknessAccumulator += dt
-            if (sicknessAccumulator >= 42f) {
+            if (sicknessAccumulator >= 120f) {
                 sicknessAccumulator = 0f
                 val healthyInCity = updatedState.animals.filter { it.cityId == updatedState.activeCity && !it.isSick }
                 val sickInCity = updatedState.animals.count { it.cityId == updatedState.activeCity && it.isSick }
-                if (healthyInCity.isNotEmpty() && sickInCity < 2 && Random.nextFloat() < 0.65f) {
+                if (healthyInCity.isNotEmpty() && sickInCity < 1 && Random.nextFloat() < 0.40f) {
                     val target = healthyInCity.random()
                     val sickList = updatedState.animals.map {
                         if (it.id == target.id) it.copy(isSick = true, hasReadyCoin = false) else it
@@ -194,7 +212,7 @@ class GameViewModel(application: Application) : AndroidViewModel(application) {
                         normY = (target.normY - 0.14f).coerceAtLeast(0.12f),
                         isAlert = true
                     )
-                    showBanner("يا ساتر! في ${target.type.titleAr} عيان — اطلب الدكتور البيطري بـ 1,000")
+                    showBanner("في ${target.type.titleAr} عيان — الدكتور بـ 1,000")
                 }
             }
         }
@@ -314,9 +332,6 @@ class GameViewModel(application: Application) : AndroidViewModel(application) {
             normY = 0.34f,
             isUsd = totalUsd > 0L
         )
-        if (!byWorker) {
-            showBanner("جمعت ${GameFormat.coins(totalGain)} قروش من $collectedCount حيوان!")
-        }
 
         return state.copy(
             coins = newCoins,
@@ -338,10 +353,10 @@ class GameViewModel(application: Application) : AndroidViewModel(application) {
         }
 
         if (current.coins < type.cost) {
-            if (type == AnimalType.SHEEP) {
+            if (type == AnimalType.SHEEP && current.isOnline) {
                 _uiState.update { it.copy(pendingAdOffer = AdRewardType.FREE_SHEEP) }
             } else {
-                showBanner("قروشك ما كفاية! محتاج ${GameFormat.coins(type.cost)} لـ${type.titleAr}")
+                showBanner("محتاج ${GameFormat.coins(type.cost)} لـ${type.titleAr}")
             }
             return
         }
@@ -368,8 +383,7 @@ class GameViewModel(application: Application) : AndroidViewModel(application) {
                     animals = state.animals + added
                 )
             }
-            spawnPopup("+${type.titleAr}!", nx, (ny - 0.14f).coerceAtLeast(0.12f))
-            showBanner("مبروك! اشتريت ${type.titleAr} جديدة للزريبة")
+            spawnPopup("+${type.titleAr}", nx, (ny - 0.14f).coerceAtLeast(0.12f))
             persistNow()
         }
     }
@@ -387,7 +401,7 @@ class GameViewModel(application: Application) : AndroidViewModel(application) {
                 feedRemainingSec = it.feedRemainingSec + addedSeconds
             )
         }
-        showBanner("يا سلام! العلف شغال — القروش ضعف السرعة لمدة 10 دقايق")
+        showBanner("العلف شغال ×2 سرعة لمدة 10 دقايق")
         persistNow()
     }
 
@@ -395,7 +409,11 @@ class GameViewModel(application: Application) : AndroidViewModel(application) {
         val current = _uiState.value
         val cost = current.workerHireCost
         if (current.coins < cost) {
-            _uiState.update { it.copy(pendingAdOffer = AdRewardType.FREE_WORKER) }
+            if (current.isOnline) {
+                _uiState.update { it.copy(pendingAdOffer = AdRewardType.FREE_WORKER) }
+            } else {
+                showBanner("محتاج ${GameFormat.coins(cost)} عشان توظف عامل")
+            }
             return
         }
         _uiState.update {
@@ -404,8 +422,6 @@ class GameViewModel(application: Application) : AndroidViewModel(application) {
                 workerCount = it.workerCount + 1
             )
         }
-        val count = _uiState.value.workerCount
-        showBanner("تم توظيف العامل رقم $count! بيجمع القروش تلقائي وانت قافل")
         persistNow()
     }
 
@@ -413,7 +429,11 @@ class GameViewModel(application: Application) : AndroidViewModel(application) {
         val current = _uiState.value
         val cost = current.penUpgradeCost
         if (current.coins < cost) {
-            _uiState.update { it.copy(pendingAdOffer = AdRewardType.FREE_PEN_UPGRADE) }
+            if (current.isOnline) {
+                _uiState.update { it.copy(pendingAdOffer = AdRewardType.FREE_PEN_UPGRADE) }
+            } else {
+                showBanner("محتاج ${GameFormat.coins(cost)} لتطوير الزريبة")
+            }
             return
         }
         _uiState.update {
@@ -422,7 +442,6 @@ class GameViewModel(application: Application) : AndroidViewModel(application) {
                 penLevel = it.penLevel + 1
             )
         }
-        showBanner("طورنا الزريبة للمستوى ${_uiState.value.penLevel}! السعة بقت ${_uiState.value.penCapacity}")
         persistNow()
     }
 
@@ -431,13 +450,10 @@ class GameViewModel(application: Application) : AndroidViewModel(application) {
         val sickAnimal = current.animals.firstOrNull { it.cityId == current.activeCity && it.isSick }
             ?: current.animals.firstOrNull { it.isSick }
 
-        if (sickAnimal == null) {
-            showBanner("كل المواشي بصحة ممتازة والحمد لله!")
-            return
-        }
+        if (sickAnimal == null) return
 
         if (current.coins < current.vetCost) {
-            showBanner("محتاج ${GameFormat.coins(current.vetCost)} للدكتور البيطري")
+            showBanner("محتاج ${GameFormat.coins(current.vetCost)} للدكتور")
             return
         }
 
@@ -450,15 +466,18 @@ class GameViewModel(application: Application) : AndroidViewModel(application) {
             )
         }
         spawnPopup("طاب!", sickAnimal.normX, (sickAnimal.normY - 0.14f).coerceAtLeast(0.12f))
-        showBanner("الدكتور عالج الـ${sickAnimal.type.titleAr} بـ 1,000 ورجع شغال تمام!")
         persistNow()
     }
 
     fun startAdBreak(type: AdRewardType) {
         val current = _uiState.value
+        if (!current.isOnline) {
+            _uiState.update { it.copy(pendingAdOffer = null) }
+            return
+        }
         if (current.adBreak != null) return
         if (type == AdRewardType.FREE_SHEEP && current.currentPenCount >= current.penCapacity) {
-            showBanner("الزريبة اتملت! طور الزريبة الأول عشان تاخد غنماية مجانية")
+            showBanner("الزريبة اتملت! طور الزريبة الأول")
             _uiState.update { it.copy(pendingAdOffer = null) }
             return
         }
@@ -482,7 +501,6 @@ class GameViewModel(application: Application) : AndroidViewModel(application) {
 
     fun cancelAdBreak() {
         _uiState.update { it.copy(adBreak = null) }
-        showBanner("اتلغى الإعلان قبل ما يخلص")
     }
 
     private fun grantAdReward(state: GameUiState, type: AdRewardType): GameUiState {
@@ -594,7 +612,6 @@ class GameViewModel(application: Application) : AndroidViewModel(application) {
             _uiState.update {
                 it.copy(activeCity = city, showCitiesSheet = false)
             }
-            showBanner("وصلت سوق ${city.nameAr}")
             persistNow()
         }
     }
@@ -680,7 +697,7 @@ class GameViewModel(application: Application) : AndroidViewModel(application) {
         val popup = FloatingPopup(id, text, normX, normY, isUsd, isAlert)
         _uiState.update { it.copy(floatingPopups = it.floatingPopups + popup) }
         viewModelScope.launch {
-            delay(1_250L)
+            delay(850L)
             _uiState.update { it.copy(floatingPopups = it.floatingPopups.filterNot { p -> p.id == id }) }
         }
     }
@@ -689,7 +706,7 @@ class GameViewModel(application: Application) : AndroidViewModel(application) {
         bannerClearJob?.cancel()
         _uiState.update { it.copy(bannerMessage = message) }
         bannerClearJob = viewModelScope.launch {
-            delay(3_200L)
+            delay(1_800L)
             _uiState.update {
                 if (it.bannerMessage == message) it.copy(bannerMessage = null) else it
             }

@@ -73,22 +73,22 @@ fun TopHudBar(
                     colors = listOf(EarthBrownDeep, EarthBrownDark)
                 )
             )
-            .padding(horizontal = 12.dp, vertical = 10.dp),
-        verticalArrangement = Arrangement.spacedBy(8.dp)
+            .padding(horizontal = 10.dp, vertical = 6.dp),
+        verticalArrangement = Arrangement.spacedBy(5.dp)
     ) {
         // Primary HUD Row: Coins | Livestock Count | City
         Row(
             modifier = Modifier.fillMaxWidth(),
-            horizontalArrangement = Arrangement.spacedBy(8.dp),
+            horizontalArrangement = Arrangement.spacedBy(6.dp),
             verticalAlignment = Alignment.CenterVertically
         ) {
             // Coins pill
             Surface(
                 modifier = Modifier
                     .weight(1.25f)
-                    .heightIn(min = 50.dp)
+                    .heightIn(min = 48.dp)
                     .testTag("hud_coins"),
-                shape = RoundedCornerShape(16.dp),
+                shape = RoundedCornerShape(14.dp),
                 color = if (state.isDoubleCoinsActive) Color(0xFF4A3300) else Color(0xFF231308),
                 border = androidx.compose.foundation.BorderStroke(
                     width = if (state.isDoubleCoinsActive) 2.dp else 1.dp,
