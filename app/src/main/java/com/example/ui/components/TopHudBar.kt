@@ -25,8 +25,11 @@ import androidx.compose.material.icons.rounded.KeyboardArrowDown
 import androidx.compose.material.icons.rounded.LocationOn
 import androidx.compose.material.icons.rounded.MonetizationOn
 import androidx.compose.material.icons.rounded.Pets
+import androidx.compose.material.icons.rounded.VolumeOff
+import androidx.compose.material.icons.rounded.VolumeUp
 import androidx.compose.material.icons.rounded.Warning
 import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
@@ -63,6 +66,7 @@ fun TopHudBar(
     state: GameUiState,
     onCityClick: () -> Unit,
     onExportClick: () -> Unit,
+    onToggleSound: () -> Unit,
     modifier: Modifier = Modifier
 ) {
     Column(
@@ -222,6 +226,28 @@ fun TopHudBar(
                         contentDescription = "فتح المدن",
                         tint = Color.White,
                         modifier = Modifier.size(18.dp)
+                    )
+                }
+            }
+
+            // Sound toggle (animal & bird sounds only, no music)
+            Surface(
+                shape = RoundedCornerShape(14.dp),
+                color = if (state.isSoundEnabled) Color(0xFF284F2D) else Color(0xFF332012),
+                border = androidx.compose.foundation.BorderStroke(
+                    1.dp,
+                    if (state.isSoundEnabled) Color(0xFF7FD181) else AcaciaWood.copy(alpha = 0.55f)
+                )
+            ) {
+                IconButton(
+                    onClick = onToggleSound,
+                    modifier = Modifier.testTag("btn_toggle_sound")
+                ) {
+                    Icon(
+                        imageVector = if (state.isSoundEnabled) Icons.Rounded.VolumeUp else Icons.Rounded.VolumeOff,
+                        contentDescription = if (state.isSoundEnabled) "كتم الأصوات" else "تشغيل الأصوات",
+                        tint = if (state.isSoundEnabled) CoinGoldBright else Color(0xFFCBB6A0),
+                        modifier = Modifier.size(22.dp)
                     )
                 }
             }

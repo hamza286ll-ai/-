@@ -184,6 +184,7 @@ data class AdBreakState(
 data class GameUiState(
     val isLoaded: Boolean = false,
     val isOnline: Boolean = false,
+    val isSoundEnabled: Boolean = true,
     val coins: Long = 5_500L,
     val peakCoins: Long = 5_500L,
     val usdExport: Long = 0L,

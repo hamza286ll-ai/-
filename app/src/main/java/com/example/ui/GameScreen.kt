@@ -42,8 +42,17 @@ fun GameScreen(
     // Guarantee progress is saved when app goes to background or closes
     DisposableEffect(lifecycleOwner) {
         val observer = LifecycleEventObserver { _, event ->
-            if (event == Lifecycle.Event.ON_PAUSE || event == Lifecycle.Event.ON_STOP) {
-                viewModel.persistNow()
+            when (event) {
+                Lifecycle.Event.ON_PAUSE -> {
+                    viewModel.persistNow()
+                    viewModel.onPauseAudio()
+                }
+                Lifecycle.Event.ON_STOP -> {
+                    viewModel.persistNow()
+                    viewModel.onPauseAudio()
+                }
+                Lifecycle.Event.ON_RESUME -> viewModel.onResumeAudio()
+                else -> Unit
             }
         }
         lifecycleOwner.lifecycle.addObserver(observer)
@@ -76,6 +85,7 @@ fun GameScreen(
             state = state,
             onCityClick = { viewModel.setShowCitiesSheet(true) },
             onExportClick = { viewModel.setShowExportDialog(true) },
+            onToggleSound = viewModel::toggleSound,
             modifier = Modifier
                 .fillMaxWidth()
                 .windowInsetsPadding(WindowInsets.statusBars)

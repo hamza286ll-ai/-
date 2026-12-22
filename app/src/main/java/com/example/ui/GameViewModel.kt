@@ -14,6 +14,7 @@ import com.example.data.OfflineReport
 import com.example.data.PenAnimal
 import com.example.data.SouqDatabase
 import com.example.data.SouqRepository
+import com.example.util.FarmSoundManager
 import com.example.util.NetworkMonitor
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
@@ -30,8 +31,14 @@ class GameViewModel(application: Application) : AndroidViewModel(application) {
 
     private val repository = SouqRepository(SouqDatabase.getInstance(application).souqDao())
     private val networkMonitor = NetworkMonitor(application)
+    private val soundManager = FarmSoundManager(application)
 
-    private val _uiState = MutableStateFlow(GameUiState(isOnline = networkMonitor.isCurrentlyOnline()))
+    private val _uiState = MutableStateFlow(
+        GameUiState(
+            isOnline = networkMonitor.isCurrentlyOnline(),
+            isSoundEnabled = soundManager.isEnabled
+        )
+    )
     val uiState: StateFlow<GameUiState> = _uiState.asStateFlow()
 
     private var gameLoopJob: Job? = null
@@ -43,6 +50,10 @@ class GameViewModel(application: Application) : AndroidViewModel(application) {
     private var workerCollectAccumulator = 0f
     private var sicknessAccumulator = 0f
     private var adTickAccumulator = 0f
+    private var birdSoundAccumulator = 0f
+    private var nextBirdDelaySec = 6f + Random.nextFloat() * 6f
+    private var animalAmbientAccumulator = 0f
+    private var nextAnimalDelaySec = 10f + Random.nextFloat() * 8f
 
     init {
         observeConnectivity()
@@ -109,6 +120,7 @@ class GameViewModel(application: Application) : AndroidViewModel(application) {
             _uiState.value = GameUiState(
                 isLoaded = true,
                 isOnline = networkMonitor.isCurrentlyOnline(),
+                isSoundEnabled = soundManager.isEnabled,
                 coins = startingCoins,
                 peakCoins = startingPeak,
                 usdExport = saved.usdExport,
@@ -238,6 +250,25 @@ class GameViewModel(application: Application) : AndroidViewModel(application) {
 
         _uiState.value = updatedState
 
+        // Gentle ambient bird chirps & occasional animal vocalization (no music!)
+        if (updatedState.isSoundEnabled && updatedState.adBreak == null) {
+            birdSoundAccumulator += dt
+            if (birdSoundAccumulator >= nextBirdDelaySec) {
+                birdSoundAccumulator = 0f
+                nextBirdDelaySec = 7f + Random.nextFloat() * 9f
+                soundManager.playBird(volume = 0.24f)
+            }
+            val cityAnimals = updatedState.animals.filter { it.cityId == updatedState.activeCity && !it.isSick }
+            if (cityAnimals.isNotEmpty()) {
+                animalAmbientAccumulator += dt
+                if (animalAmbientAccumulator >= nextAnimalDelaySec) {
+                    animalAmbientAccumulator = 0f
+                    nextAnimalDelaySec = 13f + Random.nextFloat() * 11f
+                    soundManager.playAnimal(cityAnimals.random().type, volume = 0.30f)
+                }
+            }
+        }
+
         // Auto-save every 4 seconds
         autoSaveAccumulator += dt
         if (autoSaveAccumulator >= 4f) {
@@ -246,16 +277,38 @@ class GameViewModel(application: Application) : AndroidViewModel(application) {
         }
     }
 
+    fun toggleSound() {
+        val enabled = soundManager.toggleEnabled()
+        _uiState.update { it.copy(isSoundEnabled = enabled) }
+        if (enabled) {
+            soundManager.playBird(volume = 0.35f)
+        }
+    }
+
+    fun onPauseAudio() {
+        soundManager.pause()
+    }
+
+    fun onResumeAudio() {
+        soundManager.resume()
+    }
+
     fun collectCoin(animalId: Long) {
         val current = _uiState.value
         val target = current.animals.firstOrNull { it.id == animalId } ?: return
 
         if (target.isSick) {
+            soundManager.playAnimal(target.type, volume = 0.45f)
             showBanner("الـ${target.type.titleAr} ده عيان! دوس الدكتور البيطري لعلاجو بـ 1,000")
             return
         }
 
-        if (!target.hasReadyCoin) return
+        if (!target.hasReadyCoin) {
+            soundManager.playAnimal(target.type, volume = 0.55f)
+            return
+        }
+
+        soundManager.playAnimal(target.type, volume = 0.65f)
 
         val gain = current.valueForAnimal(target.type)
         val usdGain = if (current.isCityUnlocked(CityId.PORT_SUDAN) || current.activeCity == CityId.PORT_SUDAN) {
@@ -384,6 +437,7 @@ class GameViewModel(application: Application) : AndroidViewModel(application) {
                 )
             }
             spawnPopup("+${type.titleAr}", nx, (ny - 0.14f).coerceAtLeast(0.12f))
+            soundManager.playAnimal(type, volume = 0.72f)
             persistNow()
         }
     }
@@ -711,5 +765,10 @@ class GameViewModel(application: Application) : AndroidViewModel(application) {
                 if (it.bannerMessage == message) it.copy(bannerMessage = null) else it
             }
         }
+    }
+
+    override fun onCleared() {
+        soundManager.release()
+        super.onCleared()
     }
 }

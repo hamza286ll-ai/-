@@ -201,10 +201,8 @@ fun ZerebaPenScene(
                             interactionSource = interactionSource,
                             indication = null
                         ) {
-                            if (animal.hasReadyCoin || animal.isSick) {
-                                haptics.performHapticFeedback(HapticFeedbackType.TextHandleMove)
-                                onCollectCoin(animal.id)
-                            }
+                            haptics.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                            onCollectCoin(animal.id)
                         }
                         .testTag("animal_${animal.id}")
                 )
