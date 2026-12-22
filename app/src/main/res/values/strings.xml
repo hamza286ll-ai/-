@@ -1,0 +1,23 @@
+<resources>
+    <string name="app_name">سوق المواشي</string>
+    <string name="label_coins">القروش</string>
+    <string name="label_usd">دولار التصدير</string>
+    <string name="label_livestock">المواشي</string>
+    <string name="label_city">المدينة</string>
+    <string name="btn_buy_sheep">اشتري غنماية</string>
+    <string name="btn_buy_goat">اشتري ماعز</string>
+    <string name="btn_buy_cow">اشتري بقرة</string>
+    <string name="btn_buy_camel">اشتري جمل</string>
+    <string name="btn_buy_feed">اشتري علف</string>
+    <string name="btn_hire_worker">وظف عامل</string>
+    <string name="btn_upgrade_pen">طور الزريبة</string>
+    <string name="btn_call_vet">اطلب دكتور بيطري</string>
+    <string name="btn_double_coins">ضاعف القروش</string>
+    <string name="btn_free_feed">علف مجاني</string>
+    <string name="btn_cities">المدن</string>
+    <string name="btn_collect_all">جمع الكل</string>
+    <string name="btn_close">قفل</string>
+    <string name="cd_animal">حيوان في الزريبة</string>
+    <string name="cd_coin">عملة ذهبية قابلة للجمع</string>
+    <string name="cd_sick">حيوان عيان محتاج دكتور</string>
+</resources>

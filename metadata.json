@@ -1,0 +1,6 @@
+{
+  "name": "سوق المواشي",
+  "description": "لعبة تايكون سودانية لإدارة زريبة ومواشي 2.5D بدون نت — ربي غنم وماعز وبقر وابل وتاجر في خمسة مدن سودانية!",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}
