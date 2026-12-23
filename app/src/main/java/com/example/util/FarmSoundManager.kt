@@ -60,9 +60,18 @@ class FarmSoundManager(context: Context) {
             AnimalType.GOAT -> goatId
             AnimalType.COW -> cowId
             AnimalType.CAMEL -> camelId
+            AnimalType.CHICKEN -> birdIds.first()
+            AnimalType.DUCK -> birdIds.last()
+            AnimalType.RABBIT -> birdIds.first()
         }
-        val pitch = 0.98f + Random.nextFloat() * 0.04f
-        playLoaded(id, volume, pitch)
+        val basePitch = when (type) {
+            AnimalType.CHICKEN -> 1.15f
+            AnimalType.DUCK -> 0.88f
+            AnimalType.RABBIT -> 1.32f
+            else -> 1.0f
+        }
+        val pitch = basePitch + (Random.nextFloat() * 0.06f - 0.03f)
+        playLoaded(id, if (type == AnimalType.RABBIT) volume * 0.45f else volume, pitch)
     }
 
     fun playBird(volume: Float = 0.30f) {

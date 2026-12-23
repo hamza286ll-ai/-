@@ -111,7 +111,7 @@ fun BottomControlDeck(
             ) {
                 item {
                     AdChip(
-                        label = "20,000 قروش (${state.coinAdProgress}/3)",
+                        label = "20K قروش (${state.coinAdProgress}/3)",
                         icon = Icons.Rounded.AutoAwesome,
                         accent = Color(0xFFFFD54F),
                         onClick = { onWatchAd(AdRewardType.COINS_BUNDLE_3_ADS) },
@@ -205,7 +205,7 @@ fun BottomControlDeck(
                                 maxLines = 1
                             )
                             Text(
-                                text = "${GameFormat.coins(species.cost)} • +${species.coinValue}",
+                                text = "${GameFormat.coins(species.cost)} • +${GameFormat.coins(species.coinValue)} • +10💎",
                                 style = MaterialTheme.typography.labelMedium.copy(fontSize = 10.sp),
                                 color = CoinGoldBright,
                                 maxLines = 1
@@ -248,7 +248,7 @@ fun BottomControlDeck(
                     .testTag("btn_hire_worker")
             )
             CompactUpgradeTile(
-                title = "زريبة +4",
+                title = "مربع +1",
                 price = GameFormat.coins(state.penUpgradeCost),
                 badge = if (state.isOnline) "أو إعلان" else null,
                 icon = Icons.Rounded.Fence,

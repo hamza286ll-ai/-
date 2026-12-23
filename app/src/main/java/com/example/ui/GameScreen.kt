@@ -25,16 +25,22 @@ import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.example.ui.components.AdBreakDialog
 import com.example.ui.components.AdOfferDialog
-import com.example.ui.components.BottomControlDeck
+import com.example.ui.components.AnimalFarmShopSheet
+import com.example.ui.components.ButcherShopDialog
 import com.example.ui.components.CitiesBottomSheet
+import com.example.ui.components.GemPurchaseDialog
+import com.example.ui.components.GemWalletDialog
+import com.example.ui.components.LivestockMarketDialog
 import com.example.ui.components.NewCityUnlockedDialog
 import com.example.ui.components.OfflineEarningsDialog
 import com.example.ui.components.PortSudanExportDialog
 import com.example.ui.components.PrivacyPolicyDialog
+import com.example.ui.components.QuestsDialog
+import com.example.ui.components.SettingsPauseDialog
 import com.example.ui.components.TopHudBar
 import com.example.ui.components.ZerebaPenScene
 import com.example.ui.theme.CoinGoldBright
-import com.example.ui.theme.EarthBrownDeep
+import com.example.ui.theme.PalmGreenDark
 
 @Composable
 fun GameScreen(
@@ -44,15 +50,10 @@ fun GameScreen(
     val lifecycleOwner = LocalLifecycleOwner.current
     var showPrivacyPolicy by remember { mutableStateOf(false) }
 
-    // Guarantee progress is saved when app goes to background or closes
     DisposableEffect(lifecycleOwner) {
         val observer = LifecycleEventObserver { _, event ->
             when (event) {
-                Lifecycle.Event.ON_PAUSE -> {
-                    viewModel.persistNow()
-                    viewModel.onPauseAudio()
-                }
-                Lifecycle.Event.ON_STOP -> {
+                Lifecycle.Event.ON_PAUSE, Lifecycle.Event.ON_STOP -> {
                     viewModel.persistNow()
                     viewModel.onPauseAudio()
                 }
@@ -61,21 +62,19 @@ fun GameScreen(
             }
         }
         lifecycleOwner.lifecycle.addObserver(observer)
-        onDispose {
-            lifecycleOwner.lifecycle.removeObserver(observer)
-        }
+        onDispose { lifecycleOwner.lifecycle.removeObserver(observer) }
     }
 
     if (!state.isLoaded) {
         Box(
             modifier = Modifier
                 .fillMaxSize()
-                .background(EarthBrownDeep),
+                .background(PalmGreenDark),
             contentAlignment = Alignment.Center
         ) {
             Column(horizontalAlignment = Alignment.CenterHorizontally) {
                 CircularProgressIndicator(color = CoinGoldBright)
-                Text("بنجهز الزريبة...", color = Color.White)
+                Text("بنجهز المزرعة...", color = Color.White)
             }
         }
         return
@@ -84,13 +83,14 @@ fun GameScreen(
     Column(
         modifier = Modifier
             .fillMaxSize()
-            .background(EarthBrownDeep)
+            .background(PalmGreenDark)
     ) {
         TopHudBar(
             state = state,
-            onCityClick = { viewModel.setShowCitiesSheet(true) },
+            onGemsClick = { viewModel.setShowGemWallet(true) },
+            onQuestsClick = { viewModel.setShowQuestsDialog(true) },
+            onSettingsClick = { viewModel.setShowSettingsDialog(true) },
             onExportClick = { viewModel.setShowExportDialog(true) },
-            onToggleSound = viewModel::toggleSound,
             modifier = Modifier
                 .fillMaxWidth()
                 .windowInsetsPadding(WindowInsets.statusBars)
@@ -100,22 +100,79 @@ fun GameScreen(
             state = state,
             onCollectCoin = viewModel::collectCoin,
             onCollectAll = viewModel::collectAllCoins,
-            onExportClick = { viewModel.setShowExportDialog(true) },
-            onPrivacyClick = { showPrivacyPolicy = true },
+            onCollectFarmCash = viewModel::collectFarmCashPad,
+            onCollectProducts = viewModel::collectProductsFromPad,
+            onSellCarriedProducts = viewModel::sellCarriedProductsAtMarket,
+            onFeedAndWater = viewModel::feedAndWaterAnimals,
+            onPickupMeat = viewModel::pickupMeatFromPad,
+            onSellCarriedMeat = viewModel::sellCarriedMeatAtMarket,
+            onCollectMeatCash = viewModel::collectMeatCashPad,
+            onStartLeading = viewModel::startLeadingAnimal,
+            onCancelLeading = viewModel::cancelLeadingAnimal,
+            onDeliverLeadToMarket = viewModel::deliverLeadingAnimalToMarket,
+            onDeliverLeadToButcher = viewModel::deliverLeadingAnimalToButcher,
+            onPlantWheat = viewModel::plantAllWheat,
+            onSellWheat = viewModel::harvestAndSellWheat,
+            onUpgradeWheat = viewModel::upgradeWheatField,
+            onWheatPlotTap = viewModel::onWheatPlotTapped,
+            onOpenShop = { viewModel.setShowShopSheet(true) },
+            onOpenMarket = { viewModel.setShowLivestockMarket(true) },
+            onOpenButcher = { viewModel.setShowButcherShop(true) },
             modifier = Modifier
                 .fillMaxWidth()
                 .weight(1f)
         )
+    }
 
-        BottomControlDeck(
+    if (state.showShopSheet) {
+        AnimalFarmShopSheet(
             state = state,
+            onSelectTab = viewModel::setShopTab,
             onBuyAnimal = viewModel::buyAnimal,
-            onBuyFeed = viewModel::buyFeed,
-            onHireWorker = viewModel::hireWorker,
+            onBreedAnimal = viewModel::breedAnimal,
+            onUpgradeBuilding = viewModel::upgradeBuilding,
+            onUpgradeSpeed = viewModel::upgradeSpeed,
+            onUpgradeQuality = viewModel::upgradeQuality,
+            onUpgradeEquipment = viewModel::upgradeEquipment,
+            onUpgradeWheat = viewModel::upgradeWheatField,
             onUpgradePen = viewModel::upgradePen,
+            onHireWorker = viewModel::hireWorker,
+            onBuyFeed = viewModel::buyFeed,
             onCallVet = viewModel::callVet,
-            onWatchAd = viewModel::startAdBreak,
-            modifier = Modifier.fillMaxWidth()
+            onOpenMarket = {
+                viewModel.setShowShopSheet(false)
+                viewModel.setShowLivestockMarket(true)
+            },
+            onOpenButcher = {
+                viewModel.setShowShopSheet(false)
+                viewModel.setShowButcherShop(true)
+            },
+            onWatchAd = { type ->
+                viewModel.setShowShopSheet(false)
+                viewModel.startAdBreak(type)
+            },
+            onDismiss = { viewModel.setShowShopSheet(false) }
+        )
+    }
+
+    if (state.showQuestsDialog) {
+        QuestsDialog(
+            state = state,
+            onClaimQuest = viewModel::claimQuest,
+            onDismiss = { viewModel.setShowQuestsDialog(false) }
+        )
+    }
+
+    if (state.showSettingsDialog) {
+        SettingsPauseDialog(
+            state = state,
+            onResume = { viewModel.setShowSettingsDialog(false) },
+            onToggleSound = viewModel::toggleSound,
+            onToggleCameraZoom = viewModel::toggleCameraZoom,
+            onOpenCities = { viewModel.setShowCitiesSheet(true) },
+            onOpenGems = { viewModel.setShowGemWallet(true) },
+            onOpenExport = { viewModel.setShowExportDialog(true) },
+            onOpenPrivacy = { showPrivacyPolicy = true }
         )
     }
 
@@ -128,10 +185,7 @@ fun GameScreen(
     }
 
     state.adBreak?.let { activeAd ->
-        AdBreakDialog(
-            adBreak = activeAd,
-            onCancel = viewModel::cancelAdBreak
-        )
+        AdBreakDialog(adBreak = activeAd, onCancel = viewModel::cancelAdBreak)
     }
 
     state.pendingAdOffer?.let { offer ->
@@ -143,17 +197,11 @@ fun GameScreen(
     }
 
     state.offlineReport?.let { report ->
-        OfflineEarningsDialog(
-            report = report,
-            onClaim = viewModel::dismissOfflineReport
-        )
+        OfflineEarningsDialog(report = report, onClaim = viewModel::dismissOfflineReport)
     }
 
     state.newlyUnlockedCity?.let { unlockedCity ->
-        NewCityUnlockedDialog(
-            city = unlockedCity,
-            onGoNow = viewModel::dismissNewCityCelebration
-        )
+        NewCityUnlockedDialog(city = unlockedCity, onGoNow = viewModel::dismissNewCityCelebration)
     }
 
     if (state.showExportDialog) {
@@ -164,9 +212,42 @@ fun GameScreen(
         )
     }
 
-    if (showPrivacyPolicy) {
-        PrivacyPolicyDialog(
-            onDismiss = { showPrivacyPolicy = false }
+    if (state.showLivestockMarket) {
+        LivestockMarketDialog(
+            state = state,
+            onSellAnimal = viewModel::sellAnimalByType,
+            onDismiss = { viewModel.setShowLivestockMarket(false) }
         )
+    }
+
+    if (state.showButcherShop) {
+        ButcherShopDialog(
+            state = state,
+            onHarvestMeat = viewModel::harvestMeatFromAnimal,
+            onSellMeat = viewModel::sellMeat,
+            onDismiss = { viewModel.setShowButcherShop(false) }
+        )
+    }
+
+    state.pendingGemPurchase?.let { pending ->
+        GemPurchaseDialog(
+            pending = pending,
+            availableGems = state.gems,
+            onConfirm = viewModel::confirmGemPurchase,
+            onDismiss = viewModel::dismissGemPurchase
+        )
+    }
+
+    if (state.showGemWallet) {
+        GemWalletDialog(
+            state = state,
+            onConvertToCoins = viewModel::convertGemsToCoins,
+            onConvertToUsd = viewModel::convertGemsToUsd,
+            onDismiss = { viewModel.setShowGemWallet(false) }
+        )
+    }
+
+    if (showPrivacyPolicy) {
+        PrivacyPolicyDialog(onDismiss = { showPrivacyPolicy = false })
     }
 }

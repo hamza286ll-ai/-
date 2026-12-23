@@ -45,13 +45,13 @@ private val SheepRigSpec = AnimalRigSpec(
     legBrRes = R.drawable.rig_sheep_leg_br,
     legFrRes = R.drawable.rig_sheep_leg_fr,
     headRes = R.drawable.rig_sheep_head,
-    legBlPivot = TransformOrigin(0.195f, 0.55f),
-    legFlPivot = TransformOrigin(0.652f, 0.56f),
-    legBrPivot = TransformOrigin(0.105f, 0.50f),
-    legFrPivot = TransformOrigin(0.562f, 0.55f),
-    headPivot = TransformOrigin(0.615f, 0.39f),
+    legBlPivot = TransformOrigin(0.325f, 0.74f),
+    legFlPivot = TransformOrigin(0.655f, 0.74f),
+    legBrPivot = TransformOrigin(0.245f, 0.75f),
+    legFrPivot = TransformOrigin(0.565f, 0.76f),
+    headPivot = TransformOrigin(0.665f, 0.34f),
     strideDeg = 18f,
-    grazeDeg = 46f
+    grazeDeg = 40f
 )
 
 private val GoatRigSpec = AnimalRigSpec(
@@ -61,13 +61,13 @@ private val GoatRigSpec = AnimalRigSpec(
     legBrRes = R.drawable.rig_goat_leg_br,
     legFrRes = R.drawable.rig_goat_leg_fr,
     headRes = R.drawable.rig_goat_head,
-    legBlPivot = TransformOrigin(0.245f, 0.56f),
-    legFlPivot = TransformOrigin(0.662f, 0.56f),
-    legBrPivot = TransformOrigin(0.142f, 0.55f),
-    legFrPivot = TransformOrigin(0.570f, 0.55f),
-    headPivot = TransformOrigin(0.610f, 0.41f),
+    legBlPivot = TransformOrigin(0.275f, 0.68f),
+    legFlPivot = TransformOrigin(0.715f, 0.66f),
+    legBrPivot = TransformOrigin(0.145f, 0.68f),
+    legFrPivot = TransformOrigin(0.555f, 0.67f),
+    headPivot = TransformOrigin(0.645f, 0.39f),
     strideDeg = 18f,
-    grazeDeg = 46f
+    grazeDeg = 42f
 )
 
 private val CowRigSpec = AnimalRigSpec(
@@ -77,13 +77,13 @@ private val CowRigSpec = AnimalRigSpec(
     legBrRes = R.drawable.rig_cow_leg_br,
     legFrRes = R.drawable.rig_cow_leg_fr,
     headRes = R.drawable.rig_cow_head,
-    legBlPivot = TransformOrigin(0.175f, 0.55f),
-    legFlPivot = TransformOrigin(0.628f, 0.56f),
-    legBrPivot = TransformOrigin(0.115f, 0.54f),
-    legFrPivot = TransformOrigin(0.576f, 0.55f),
-    headPivot = TransformOrigin(0.735f, 0.37f),
+    legBlPivot = TransformOrigin(0.245f, 0.72f),
+    legFlPivot = TransformOrigin(0.665f, 0.70f),
+    legBrPivot = TransformOrigin(0.165f, 0.71f),
+    legFrPivot = TransformOrigin(0.578f, 0.70f),
+    headPivot = TransformOrigin(0.695f, 0.42f),
     strideDeg = 15f,
-    grazeDeg = 40f
+    grazeDeg = 38f
 )
 
 private val CamelRigSpec = AnimalRigSpec(
@@ -93,32 +93,29 @@ private val CamelRigSpec = AnimalRigSpec(
     legBrRes = R.drawable.rig_camel_leg_br,
     legFrRes = R.drawable.rig_camel_leg_fr,
     headRes = R.drawable.rig_camel_head,
-    legBlPivot = TransformOrigin(0.155f, 0.49f),
-    legFlPivot = TransformOrigin(0.538f, 0.49f),
-    legBrPivot = TransformOrigin(0.085f, 0.47f),
-    legFrPivot = TransformOrigin(0.492f, 0.48f),
-    headPivot = TransformOrigin(0.680f, 0.415f),
+    legBlPivot = TransformOrigin(0.285f, 0.57f),
+    legFlPivot = TransformOrigin(0.625f, 0.55f),
+    legBrPivot = TransformOrigin(0.145f, 0.56f),
+    legFrPivot = TransformOrigin(0.505f, 0.55f),
+    headPivot = TransformOrigin(0.660f, 0.43f),
     strideDeg = 15f,
     grazeDeg = 44f,
     // Real camels walk with a lateral amble (same-side legs swing together)
     lateralAmble = true
 )
 
-private fun AnimalType.rigSpec(): AnimalRigSpec = when (this) {
+private fun AnimalType.rigSpec(): AnimalRigSpec? = when (this) {
     AnimalType.SHEEP -> SheepRigSpec
     AnimalType.GOAT -> GoatRigSpec
     AnimalType.COW -> CowRigSpec
     AnimalType.CAMEL -> CamelRigSpec
+    AnimalType.CHICKEN, AnimalType.DUCK, AnimalType.RABBIT -> null
 }
 
 private val SickColorFilter = ColorFilter.colorMatrix(
     ColorMatrix().apply { setToSaturation(0.32f) }
 )
 
-/**
- * Renders a 6-layer articulated livestock sprite so legs stride independently
- * while walking and the neck/head bends smoothly down from the chest when grazing.
- */
 @Composable
 fun ArticulatedAnimalSprite(
     type: AnimalType,
@@ -127,55 +124,95 @@ fun ArticulatedAnimalSprite(
     grazeBlend: Float,
     stepPhase: Float,
     isSick: Boolean,
+    isSleeping: Boolean = false,
     modifier: Modifier = Modifier
 ) {
     val spec = type.rigSpec()
     val tint = if (isSick) SickColorFilter else null
 
-    val swingRaw = sin(stepPhase) * walkBlend
+    if (spec == null) {
+        // Lively animated 3D glossy toy sprites for Chicken, Duck, and Rabbit!
+        val isRabbit = type == AnimalType.RABBIT
+        val isDuck = type == AnimalType.DUCK
+        val hopY = when {
+            isSleeping -> 3.5f
+            isSick -> sin(stepPhase) * 0.8f
+            isRabbit -> -abs(sin(stepPhase)) * 7.5f * walkBlend
+            isDuck -> -abs(sin(stepPhase)) * 2.2f * walkBlend
+            else -> -abs(sin(stepPhase)) * 3.0f * walkBlend
+        }
+        val tiltDeg = when {
+            isSleeping -> 4f
+            grazeBlend > 0.05f -> (12f + sin(stepPhase * 3.5f) * 8f) * grazeBlend
+            isDuck -> sin(stepPhase) * 8f * walkBlend
+            isRabbit -> sin(stepPhase) * 7f * walkBlend
+            else -> sin(stepPhase * 1.4f) * 5f * walkBlend
+        }
+        val squashY = when {
+            isSleeping -> 0.86f + sin(stepPhase * 0.9f) * 0.025f
+            isRabbit -> 1f + abs(sin(stepPhase)) * 0.06f * walkBlend
+            else -> 1f + sin(stepPhase * 1.2f) * 0.018f
+        }
+        val squashX = if (isSleeping) 1.07f else 1f
+        Image(
+            painter = painterResource(id = type.imageRes),
+            contentDescription = type.titleAr,
+            contentScale = ContentScale.Fit,
+            colorFilter = tint,
+            modifier = modifier.graphicsLayer {
+                transformOrigin = TransformOrigin(0.5f, 0.88f)
+                scaleX = (if (facingRight) 1f else -1f) * squashX
+                scaleY = squashY
+                translationY = hopY
+                rotationZ = tiltDeg
+            }
+        )
+        return
+    }
+
+    val swingRaw = if (isSleeping) 0f else sin(stepPhase) * walkBlend
     val oppRaw = -swingRaw
 
-    // Diagonal quadruped walk (FR+BL vs FL+BR) or camel lateral amble (FR+BR vs FL+BL)
     val frSwing = swingRaw
     val flSwing = oppRaw
     val brSwing = if (spec.lateralAmble) swingRaw else oppRaw
     val blSwing = if (spec.lateralAmble) oppRaw else swingRaw
 
-    // Subtle lift when each leg swings forward so hooves clear the ground naturally
-    val frLift = -max(0f, -frSwing) * 4.5f
-    val flLift = -max(0f, -flSwing) * 4.5f
-    val brLift = -max(0f, -brSwing) * 4.5f
-    val blLift = -max(0f, -blSwing) * 4.5f
+    val frLift = -max(0f, -frSwing) * 3.0f
+    val flLift = -max(0f, -flSwing) * 3.0f
+    val brLift = -max(0f, -brSwing) * 3.0f
+    val blLift = -max(0f, -blSwing) * 3.0f
 
-    // Torso rises gently over planted legs mid-stride and breathes softly when idle/grazing
-    val bodyBobY = if (isSick) {
-        sin(stepPhase) * 1.2f
-    } else {
-        -abs(cos(stepPhase)) * 3.8f * walkBlend + sin(stepPhase * 0.9f) * 1.1f * (1f - walkBlend)
+    val bodyBobY = when {
+        isSleeping -> 3.6f + sin(stepPhase * 0.8f) * 0.6f
+        isSick -> sin(stepPhase) * 0.9f
+        else -> -abs(cos(stepPhase)) * 2.4f * walkBlend + sin(stepPhase * 0.9f) * 0.7f * (1f - walkBlend)
     }
-    val breathScaleY = if (isSick) 1f + sin(stepPhase) * 0.008f else 1f + sin(stepPhase * 1.1f) * 0.011f
+    val breathScaleY = when {
+        isSleeping -> 0.88f + sin(stepPhase * 0.9f) * 0.02f
+        isSick -> 1f + sin(stepPhase) * 0.008f
+        else -> 1f + sin(stepPhase * 1.1f) * 0.011f
+    }
 
-    // Neck hinges independently from the chest/withers base
     val headAngleDeg = when {
-        isSick -> 22f + sin(stepPhase) * 1.6f
+        isSleeping -> 26f + sin(stepPhase * 0.8f) * 1.2f
+        isSick -> 20f + sin(stepPhase) * 1.5f
         grazeBlend > 0.01f -> {
-            val nibble = sin(stepPhase * 3.2f) * 3.8f + sin(stepPhase * 1.2f) * 2.2f
-            (spec.grazeDeg + nibble) * grazeBlend + sin(stepPhase * 0.8f) * 2.4f * (1f - grazeBlend)
+            val nibble = sin(stepPhase * 3.2f) * 3.6f + sin(stepPhase * 1.2f) * 2.0f
+            (spec.grazeDeg + nibble) * grazeBlend + sin(stepPhase * 0.8f) * 2.2f * (1f - grazeBlend)
         }
         else -> {
-            val walkNod = sin(stepPhase * 2f) * 2.8f * walkBlend
-            val idleLook = sin(stepPhase * 0.7f) * 2.6f * (1f - walkBlend)
+            val walkNod = sin(stepPhase * 2f) * 2.5f * walkBlend
+            val idleLook = sin(stepPhase * 0.7f) * 2.4f * (1f - walkBlend)
             walkNod + idleLook
         }
     }
 
-    // Wrap all 6 layers in one flipped container so right-facing rigs mirror cleanly left-to-right
     Box(
         modifier = modifier.graphicsLayer {
             scaleX = if (facingRight) 1f else -1f
         }
     ) {
-        // 1. Far back leg
         Image(
             painter = painterResource(id = spec.legBlRes),
             contentDescription = null,
@@ -189,7 +226,6 @@ fun ArticulatedAnimalSprite(
                     translationY = bodyBobY * 0.45f + blLift
                 }
         )
-        // 2. Far front leg
         Image(
             painter = painterResource(id = spec.legFlRes),
             contentDescription = null,
@@ -203,7 +239,6 @@ fun ArticulatedAnimalSprite(
                     translationY = bodyBobY * 0.45f + flLift
                 }
         )
-        // 3. Torso (steady during grazing with subtle breathing)
         Image(
             painter = painterResource(id = spec.bodyRes),
             contentDescription = type.titleAr,
@@ -217,7 +252,6 @@ fun ArticulatedAnimalSprite(
                     translationY = bodyBobY
                 }
         )
-        // 4. Near back leg
         Image(
             painter = painterResource(id = spec.legBrRes),
             contentDescription = null,
@@ -231,7 +265,6 @@ fun ArticulatedAnimalSprite(
                     translationY = bodyBobY * 0.45f + brLift
                 }
         )
-        // 5. Near front leg
         Image(
             painter = painterResource(id = spec.legFrRes),
             contentDescription = null,
@@ -245,7 +278,6 @@ fun ArticulatedAnimalSprite(
                     translationY = bodyBobY * 0.45f + frLift
                 }
         )
-        // 6. Neck & Head hinged at the chest/withers base
         Image(
             painter = painterResource(id = spec.headRes),
             contentDescription = null,

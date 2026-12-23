@@ -15,10 +15,10 @@ class SouqRepository(private val dao: SouqDao) {
 
         val initial = GameStateEntity(
             id = 1,
-            coins = 5_500L,
-            peakCoins = 5_500L,
+            coins = 8_500L,
+            peakCoins = 8_500L,
             usdExport = 0L,
-            totalCoinsEarned = 5_500L,
+            totalCoinsEarned = 8_500L,
             exportShipments = 0,
             activeCityKey = CityId.OMDURMAN.key,
             penLevel = 1,
@@ -26,37 +26,104 @@ class SouqRepository(private val dao: SouqDao) {
             feedRemainingSec = 0,
             doubleCoinsRemainingSec = 0,
             coinAdProgress = 0,
+            gems = 10L,
+            sheepMeat = 0,
+            goatMeat = 0,
+            cowMeat = 0,
+            camelMeat = 0,
+            pendingFarmCash = 0L,
+            pendingFarmUsd = 0L,
+            pendingMeatCash = 0L,
+            xp = 0,
+            playerLevel = 1,
+            speedLevel = 1,
+            qualityLevel = 1,
+            equipmentLevel = 1,
+            storedMilk = 2,
+            storedEggs = 3,
+            storedWool = 1,
+            storedFur = 0,
+            buildingsRaw = "",
+            questsRaw = "",
+            claimedQuestsRaw = "",
+            wheatFieldLevel = 1,
+            wheatPlotsRaw = "",
             lastSavedMs = System.currentTimeMillis()
         )
         dao.saveGameState(initial)
 
-        val starterSheep = listOf(
+        // Stage 1: Small Farm starts with 1 Cow, 1 Sheep, and 2 Chickens
+        val starterAnimals = listOf(
             AnimalEntity(
-                typeKey = AnimalType.SHEEP.key,
+                typeKey = AnimalType.COW.key,
                 cityKey = CityId.OMDURMAN.key,
-                normX = 0.34f,
-                normY = 0.50f,
+                normX = 0.42f,
+                normY = 0.16f,
                 facingRight = true,
-                coinProgressSec = 3.2f,
+                coinProgressSec = 2.0f,
                 hasReadyCoin = false,
-                isSick = false
+                isSick = false,
+                hunger = 88f,
+                water = 92f,
+                happiness = 90f,
+                productionLevel = 1
             ),
             AnimalEntity(
                 typeKey = AnimalType.SHEEP.key,
                 cityKey = CityId.OMDURMAN.key,
-                normX = 0.68f,
-                normY = 0.66f,
+                normX = 0.58f,
+                normY = 0.21f,
                 facingRight = false,
-                coinProgressSec = 4.5f,
-                hasReadyCoin = true,
-                isSick = false
+                coinProgressSec = 3.2f,
+                hasReadyCoin = false,
+                isSick = false,
+                hunger = 85f,
+                water = 88f,
+                happiness = 86f,
+                productionLevel = 1
+            ),
+            AnimalEntity(
+                typeKey = AnimalType.CHICKEN.key,
+                cityKey = CityId.OMDURMAN.key,
+                normX = 0.48f,
+                normY = 0.23f,
+                facingRight = true,
+                coinProgressSec = 1.6f,
+                hasReadyCoin = false,
+                isSick = false,
+                hunger = 90f,
+                water = 90f,
+                happiness = 92f,
+                productionLevel = 1
+            ),
+            AnimalEntity(
+                typeKey = AnimalType.CHICKEN.key,
+                cityKey = CityId.OMDURMAN.key,
+                normX = 0.65f,
+                normY = 0.18f,
+                facingRight = false,
+                coinProgressSec = 2.4f,
+                hasReadyCoin = false,
+                isSick = false,
+                hunger = 90f,
+                water = 90f,
+                happiness = 90f,
+                productionLevel = 1
             )
         )
-        dao.insertAnimals(starterSheep)
+        dao.insertAnimals(starterAnimals)
         return initial to dao.getAnimalsOnce()
     }
 
     suspend fun saveSnapshot(state: GameUiState) {
+        val buildingsRaw = GameUiState.encodeMap(
+            state.buildingLevels.mapKeys { it.key.key }
+        )
+        val questsRaw = GameUiState.encodeMap(
+            state.questProgress.mapKeys { it.key.key }
+        )
+        val claimedRaw = state.claimedQuests.joinToString(",") { it.key }
+
         dao.saveGameState(
             GameStateEntity(
                 id = 1,
@@ -71,6 +138,28 @@ class SouqRepository(private val dao: SouqDao) {
                 feedRemainingSec = state.feedRemainingSec,
                 doubleCoinsRemainingSec = state.doubleCoinsRemainingSec,
                 coinAdProgress = state.coinAdProgress,
+                gems = state.gems,
+                sheepMeat = state.sheepMeat,
+                goatMeat = state.goatMeat,
+                cowMeat = state.cowMeat,
+                camelMeat = state.camelMeat,
+                pendingFarmCash = state.pendingFarmCash,
+                pendingFarmUsd = state.pendingFarmUsd,
+                pendingMeatCash = state.pendingMeatCash,
+                xp = state.xp,
+                playerLevel = state.playerLevel,
+                speedLevel = state.speedLevel,
+                qualityLevel = state.qualityLevel,
+                equipmentLevel = state.equipmentLevel,
+                storedMilk = state.storedMilk,
+                storedEggs = state.storedEggs,
+                storedWool = state.storedWool,
+                storedFur = state.storedFur,
+                buildingsRaw = buildingsRaw,
+                questsRaw = questsRaw,
+                claimedQuestsRaw = claimedRaw,
+                wheatFieldLevel = state.wheatFieldLevel,
+                wheatPlotsRaw = GameUiState.encodeWheatPlots(state.wheatPlots),
                 lastSavedMs = System.currentTimeMillis()
             )
         )
@@ -82,6 +171,10 @@ class SouqRepository(private val dao: SouqDao) {
     suspend fun insertAnimal(animal: PenAnimal): Long =
         dao.insertAnimal(animal.toEntity())
 
+    suspend fun deleteAnimalById(id: Long) {
+        dao.deleteAnimalById(id)
+    }
+
     private fun PenAnimal.toEntity() = AnimalEntity(
         id = id,
         typeKey = type.key,
@@ -91,6 +184,10 @@ class SouqRepository(private val dao: SouqDao) {
         facingRight = facingRight,
         coinProgressSec = coinProgressSec,
         hasReadyCoin = hasReadyCoin,
-        isSick = isSick
+        isSick = isSick,
+        hunger = hunger,
+        water = water,
+        happiness = happiness,
+        productionLevel = productionLevel
     )
 }
