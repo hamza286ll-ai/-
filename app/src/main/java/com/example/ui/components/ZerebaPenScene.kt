@@ -152,6 +152,7 @@ private data class ArtWorldAnchors(
     val meatSellCenter: Offset,
     val meatCashCenter: Offset,
     val livestockMarketCenter: Offset,
+    val boksiCenter: Offset,
     val meatCutZone: IsoQuad,
     val meatSellZone: IsoQuad,
     val livestockMarketZone: IsoQuad,
@@ -170,6 +171,7 @@ private fun buildArtAnchors(w: Float, h: Float): ArtWorldAnchors {
     val centerCompound = IsoQuad(pt(0.555f, 0.295f), pt(0.745f, 0.405f), pt(0.555f, 0.510f), pt(0.360f, 0.400f))
     val butcherSellCompound = IsoQuad(pt(0.840f, 0.410f), pt(0.990f, 0.505f), pt(0.835f, 0.642f), pt(0.610f, 0.525f))
     val marketStallBlocker = IsoQuad(pt(0.625f, 0.665f), pt(0.720f, 0.725f), pt(0.640f, 0.790f), pt(0.545f, 0.725f))
+    val boksiBlocker = IsoQuad(pt(0.840f, 0.640f), pt(0.955f, 0.695f), pt(0.875f, 0.765f), pt(0.760f, 0.708f))
 
     // 2. Three matching 3D diagonal wooden divider fences splitting each double yard into its own private pen!
     val dividerCowSheep = pt(0.390f, 0.125f) to pt(0.585f, 0.242f)
@@ -225,7 +227,8 @@ private fun buildArtAnchors(w: Float, h: Float): ArtWorldAnchors {
         midLeftCompound,
         centerCompound,
         butcherSellCompound,
-        marketStallBlocker
+        marketStallBlocker,
+        boksiBlocker
     )
 
     val meatCutZone = IsoQuad(pt(0.70f, 0.49f), pt(0.81f, 0.54f), pt(0.73f, 0.61f), pt(0.61f, 0.54f))
@@ -245,6 +248,7 @@ private fun buildArtAnchors(w: Float, h: Float): ArtWorldAnchors {
         meatSellCenter = pt(0.865f, 0.468f),
         meatCashCenter = pt(0.562f, 0.625f),
         livestockMarketCenter = pt(0.635f, 0.728f),
+        boksiCenter = pt(0.858f, 0.704f),
         meatCutZone = meatCutZone,
         meatSellZone = meatSellZone,
         livestockMarketZone = marketZone,
@@ -619,6 +623,39 @@ fun ZerebaPenScene(
                     filterQuality = FilterQuality.High,
                     modifier = Modifier.fillMaxSize()
                 )
+
+                // 1b. Decorative 3D White Sudanese Boksi Pickup Truck parked beside the Livestock Market!
+                val boksiSizeDp = 90.dp
+                val boksiHalfPx = (boksiSizeDp.value * pxPerDp) / 2f
+                val boksiBitmap = ImageBitmap.imageResource(id = R.drawable.img_boksi_truck)
+                Box(
+                    modifier = Modifier
+                        .offset {
+                            IntOffset(
+                                (anchors.boksiCenter.x - boksiHalfPx).roundToInt(),
+                                (anchors.boksiCenter.y - boksiHalfPx * 1.05f).roundToInt()
+                            )
+                        }
+                        .zIndex(12f + (anchors.boksiCenter.y / heightPx) * 10f)
+                        .size(boksiSizeDp)
+                        .testTag("decor_boksi_truck"),
+                    contentAlignment = Alignment.Center
+                ) {
+                    Canvas(modifier = Modifier.fillMaxSize()) {
+                        drawOval(
+                            color = Color(0x52281A06),
+                            topLeft = Offset(size.width * 0.14f, size.height * 0.62f),
+                            size = androidx.compose.ui.geometry.Size(size.width * 0.76f, size.height * 0.28f)
+                        )
+                    }
+                    Image(
+                        bitmap = boksiBitmap,
+                        contentDescription = "سيارة بوكسي سودانية",
+                        contentScale = ContentScale.Fit,
+                        filterQuality = FilterQuality.High,
+                        modifier = Modifier.fillMaxSize()
+                    )
+                }
 
                 // 2. Matching 3D diagonal wooden divider fences, angled 3D Wheat beds, pickup rings, cash & crates!
                 Canvas(modifier = Modifier.fillMaxSize().zIndex(4f)) {

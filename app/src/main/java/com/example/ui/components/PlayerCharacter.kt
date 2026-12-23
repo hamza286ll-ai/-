@@ -270,98 +270,152 @@ fun SimplePlayerSprite(
         // Ground contact shadow
         drawOval(Color(0x523D280A), Offset(cx - w * 0.25f, h * 0.85f), Size(w * 0.54f, h * 0.14f))
 
-        val skinBright = Color(0xFFFFDFB3)
-        val skinMid = Color(0xFFEDB482)
-        val skinOutline = Color(0xFF8F5A32)
-        val overallLight = Color(0xFF4CA6FF)
-        val overallDark = Color(0xFF1A6FD1)
-        val overallOutline = Color(0xFF13488C)
-        val shoeColor = Color(0xFF5D3A21)
+        // Warm Sudanese skin tone + crisp white Jalabiya + brown Markoub sandals
+        val skinBright = Color(0xFFE0AB7D)
+        val skinMid = Color(0xFFBC8050)
+        val skinOutline = Color(0xFF6B4021)
+        val jellabiyaLight = Color(0xFFFFFFFF)
+        val jellabiyaMid = Color(0xFFF3EFE6)
+        val jellabiyaShade = Color(0xFFD9D0C0)
+        val jellabiyaOutline = Color(0xFF8C7E6B)
+        val markoubColor = Color(0xFF6B3A1E)
 
-        // Back leg + brown boot
-        rotate(degrees = -swing, pivot = Offset(cx - w * 0.09f, h * 0.65f + bob)) {
-            drawLine(overallDark, Offset(cx - w * 0.09f, h * 0.65f + bob), Offset(cx - w * 0.10f, h * 0.86f + bob), strokeWidth = w * 0.12f, cap = StrokeCap.Round)
+        // Back foot (traditional brown Sudanese Markoub peeking beneath the Jalabiya)
+        rotate(degrees = -swing * 0.7f, pivot = Offset(cx - w * 0.09f, h * 0.74f + bob)) {
             drawRoundRect(
-                color = shoeColor,
+                color = markoubColor,
                 topLeft = Offset(cx - w * 0.16f + faceDir * w * 0.02f, h * 0.83f + bob),
-                size = Size(w * 0.15f, h * 0.085f),
-                cornerRadius = CornerRadius(6f, 6f)
+                size = Size(w * 0.155f, h * 0.082f),
+                cornerRadius = CornerRadius(7f, 7f)
             )
         }
-        // Front leg + brown boot
-        rotate(degrees = swing, pivot = Offset(cx + w * 0.09f, h * 0.65f + bob)) {
-            drawLine(overallLight, Offset(cx + w * 0.09f, h * 0.65f + bob), Offset(cx + w * 0.10f, h * 0.86f + bob), strokeWidth = w * 0.125f, cap = StrokeCap.Round)
+        // Front foot (traditional brown Sudanese Markoub)
+        rotate(degrees = swing * 0.7f, pivot = Offset(cx + w * 0.09f, h * 0.74f + bob)) {
             drawRoundRect(
-                color = Color(0xFF4D2D17),
-                topLeft = Offset(cx + w * 0.02f + faceDir * w * 0.02f, h * 0.83f + bob),
-                size = Size(w * 0.155f, h * 0.088f),
-                cornerRadius = CornerRadius(6f, 6f)
+                color = Color(0xFF522A14),
+                topLeft = Offset(cx + w * 0.015f + faceDir * w * 0.02f, h * 0.835f + bob),
+                size = Size(w * 0.16f, h * 0.084f),
+                cornerRadius = CornerRadius(7f, 7f)
             )
         }
 
         val carrying = carriedMeatCount > 0 || carriedProductCount > 0
-        // Back arm (raises smoothly when carrying crates or feeding/watering!)
+        // Back arm with flowing white Jalabiya wide sleeve
         val backArmAngle = when {
             isActionActive -> -75f * faceDir + sin(walkPhase * 4f) * 18f
             carrying -> -52f * faceDir
-            else -> swing * 0.85f
+            else -> swing * 0.8f
         }
         rotate(degrees = backArmAngle, pivot = Offset(cx - w * 0.16f, h * 0.45f + bob)) {
-            drawLine(skinMid, Offset(cx - w * 0.16f, h * 0.45f + bob), Offset(cx - w * 0.25f, h * 0.62f + bob), strokeWidth = w * 0.095f, cap = StrokeCap.Round)
-            drawCircle(skinBright, w * 0.055f, Offset(cx - w * 0.25f, h * 0.63f + bob))
+            drawLine(jellabiyaShade, Offset(cx - w * 0.16f, h * 0.45f + bob), Offset(cx - w * 0.25f, h * 0.59f + bob), strokeWidth = w * 0.125f, cap = StrokeCap.Round)
+            drawLine(jellabiyaMid, Offset(cx - w * 0.16f, h * 0.445f + bob), Offset(cx - w * 0.245f, h * 0.58f + bob), strokeWidth = w * 0.09f, cap = StrokeCap.Round)
+            drawCircle(skinMid, w * 0.052f, Offset(cx - w * 0.255f, h * 0.62f + bob))
         }
 
-        // Chunky glossy 3D blue overalls torso
-        drawRoundRect(
-            brush = Brush.verticalGradient(listOf(overallLight, overallDark), h * 0.37f + bob, h * 0.69f + bob),
-            topLeft = Offset(cx - w * 0.19f, h * 0.38f + bob),
-            size = Size(w * 0.38f, h * 0.30f),
-            cornerRadius = CornerRadius(w * 0.16f, w * 0.16f)
+        // Flowing white Sudanese Jalabiya (full-length A-line robe from shoulders to ankles!)
+        val hemSway = if (isMoving) sin(walkPhase) * w * 0.03f else 0f
+        val robePath = Path().apply {
+            moveTo(cx - w * 0.17f, h * 0.39f + bob)
+            lineTo(cx + w * 0.17f, h * 0.39f + bob)
+            lineTo(cx + w * 0.245f + hemSway, h * 0.82f + bob)
+            quadraticTo(cx + hemSway * 0.5f, h * 0.865f + bob, cx - w * 0.245f + hemSway, h * 0.82f + bob)
+            close()
+        }
+        drawPath(
+            robePath,
+            brush = Brush.horizontalGradient(
+                colors = listOf(jellabiyaShade, jellabiyaLight, jellabiyaMid),
+                startX = cx - w * 0.25f,
+                endX = cx + w * 0.25f
+            )
         )
-        drawRoundRect(
-            color = overallOutline,
-            topLeft = Offset(cx - w * 0.19f, h * 0.38f + bob),
-            size = Size(w * 0.38f, h * 0.30f),
-            cornerRadius = CornerRadius(w * 0.16f, w * 0.16f),
-            style = Stroke(width = 1.8f)
-        )
-        // Overall gold buttons
-        drawCircle(Color(0xFFFFD84D), w * 0.025f, Offset(cx - w * 0.09f, h * 0.46f + bob))
-        drawCircle(Color(0xFFFFD84D), w * 0.025f, Offset(cx + w * 0.09f, h * 0.46f + bob))
+        drawPath(robePath, jellabiyaOutline, style = Stroke(width = 1.6f))
 
-        // Glossy big cute rounded 3D peach head (toy proportion matching reference!)
-        val headY = h * 0.24f + bob
+        // Subtle soft vertical drape fold shading along the Jalabiya
+        drawLine(
+            color = Color(0x389B8B74),
+            start = Offset(cx - w * 0.09f, h * 0.56f + bob),
+            end = Offset(cx - w * 0.13f + hemSway, h * 0.81f + bob),
+            strokeWidth = 2.0f,
+            cap = StrokeCap.Round
+        )
+        drawLine(
+            color = Color(0x309B8B74),
+            start = Offset(cx + w * 0.10f, h * 0.56f + bob),
+            end = Offset(cx + w * 0.13f + hemSway, h * 0.81f + bob),
+            strokeWidth = 2.0f,
+            cap = StrokeCap.Round
+        )
+
+        // Traditional Sudanese V-neck collar & buttoned chest placket
+        val neckX = cx + faceDir * w * 0.015f
+        drawLine(jellabiyaOutline, Offset(neckX - w * 0.055f, h * 0.39f + bob), Offset(neckX, h * 0.455f + bob), strokeWidth = 1.6f, cap = StrokeCap.Round)
+        drawLine(jellabiyaOutline, Offset(neckX + w * 0.055f, h * 0.39f + bob), Offset(neckX, h * 0.455f + bob), strokeWidth = 1.6f, cap = StrokeCap.Round)
+        drawLine(jellabiyaOutline, Offset(neckX, h * 0.455f + bob), Offset(neckX, h * 0.56f + bob), strokeWidth = 1.5f, cap = StrokeCap.Round)
+        drawCircle(Color(0xFFCBBBA0), w * 0.018f, Offset(neckX, h * 0.485f + bob))
+        drawCircle(Color(0xFFCBBBA0), w * 0.018f, Offset(neckX, h * 0.535f + bob))
+
+        // Glossy big cute rounded 3D head
+        val headY = h * 0.275f + bob
         drawCircle(
             brush = Brush.radialGradient(
-                colors = listOf(Color(0xFFFFF0D4), skinBright, skinMid),
-                center = Offset(cx - w * 0.06f, headY - h * 0.06f),
-                radius = w * 0.28f
+                colors = listOf(Color(0xFFF3C69E), skinBright, skinMid),
+                center = Offset(cx - w * 0.05f, headY - h * 0.04f),
+                radius = w * 0.26f
             ),
-            radius = w * 0.19f,
+            radius = w * 0.165f,
             center = Offset(cx, headY)
         )
-        // Soft glossy highlight reflection on forehead
-        drawOval(
-            color = Color(0x88FFFFFF),
-            topLeft = Offset(cx - w * 0.11f, headY - w * 0.135f),
-            size = Size(w * 0.11f, w * 0.06f)
+        drawCircle(skinOutline, w * 0.165f, Offset(cx, headY), style = Stroke(width = 1.5f))
+
+        // Friendly cute eyes & warm little smile facing movement direction
+        val eyeShift = faceDir * w * 0.042f
+        drawCircle(Color(0xFF23150B), w * 0.023f, Offset(cx - w * 0.045f + eyeShift, headY + w * 0.018f))
+        drawCircle(Color(0xFF23150B), w * 0.023f, Offset(cx + w * 0.045f + eyeShift, headY + w * 0.018f))
+        drawLine(
+            color = Color(0xFF5E3119),
+            start = Offset(cx - w * 0.032f + eyeShift, headY + w * 0.072f),
+            end = Offset(cx + w * 0.032f + eyeShift, headY + w * 0.072f),
+            strokeWidth = 1.7f,
+            cap = StrokeCap.Round
         )
-        drawCircle(skinOutline, w * 0.19f, Offset(cx, headY), style = Stroke(width = 1.7f))
 
-        // Friendly cute eyes facing movement direction
-        val eyeShift = faceDir * w * 0.045f
-        drawCircle(Color(0xFF2B1A0E), w * 0.024f, Offset(cx - w * 0.05f + eyeShift, headY + w * 0.02f))
-        drawCircle(Color(0xFF2B1A0E), w * 0.024f, Offset(cx + w * 0.05f + eyeShift, headY + w * 0.02f))
+        // Iconic layered white Sudanese Imma (عمّة بيضاء) wrapped proudly on his head!
+        val turbanCy = headY - w * 0.105f
+        // Lower wrap band
+        drawOval(
+            brush = Brush.verticalGradient(listOf(jellabiyaLight, jellabiyaShade), turbanCy - w * 0.09f, turbanCy + w * 0.09f),
+            topLeft = Offset(cx - w * 0.215f, turbanCy - w * 0.075f),
+            size = Size(w * 0.43f, w * 0.17f)
+        )
+        drawOval(jellabiyaOutline, Offset(cx - w * 0.215f, turbanCy - w * 0.075f), Size(w * 0.43f, w * 0.17f), style = Stroke(width = 1.4f))
+        // Upper plump crown fold of the Imma
+        drawOval(
+            brush = Brush.verticalGradient(listOf(Color.White, jellabiyaMid, jellabiyaShade), turbanCy - w * 0.18f, turbanCy + w * 0.04f),
+            topLeft = Offset(cx - w * 0.185f, turbanCy - w * 0.155f),
+            size = Size(w * 0.37f, w * 0.18f)
+        )
+        drawOval(jellabiyaOutline, Offset(cx - w * 0.185f, turbanCy - w * 0.155f), Size(w * 0.37f, w * 0.18f), style = Stroke(width = 1.3f))
+        // Crisp diagonal twist fold lines across the white turban cloth
+        drawLine(Color(0x669B8B74), Offset(cx - w * 0.13f, turbanCy - w * 0.09f), Offset(cx + w * 0.12f, turbanCy - w * 0.01f), 1.5f, cap = StrokeCap.Round)
+        drawLine(Color(0x669B8B74), Offset(cx - w * 0.14f, turbanCy + w * 0.01f), Offset(cx + w * 0.13f, turbanCy - w * 0.08f), 1.5f, cap = StrokeCap.Round)
+        // Bright sunlit top highlight on the Imma
+        drawOval(Color(0xBBFFFFFF), Offset(cx - w * 0.09f, turbanCy - w * 0.125f), Size(w * 0.14f, w * 0.055f))
+        // Cute short cloth end ("ذيل العمّة") tucked cleanly on the trailing side
+        val tailX = cx - faceDir * w * 0.21f
+        drawOval(jellabiyaMid, Offset(tailX - w * 0.04f, turbanCy - w * 0.01f), Size(w * 0.08f, w * 0.14f))
+        drawOval(jellabiyaOutline, Offset(tailX - w * 0.04f, turbanCy - w * 0.01f), Size(w * 0.08f, w * 0.14f), style = Stroke(width = 1.1f))
 
-        // Front arm
+        // Front arm with flowing white Jalabiya wide sleeve
         val frontArmAngle = when {
             isActionActive -> 75f * faceDir - sin(walkPhase * 4f) * 18f
             carrying -> 52f * faceDir
-            else -> -swing * 0.85f
+            else -> -swing * 0.8f
         }
         rotate(degrees = frontArmAngle, pivot = Offset(cx + w * 0.16f, h * 0.45f + bob)) {
-            drawLine(skinBright, Offset(cx + w * 0.16f, h * 0.45f + bob), Offset(cx + w * 0.25f, h * 0.62f + bob), strokeWidth = w * 0.095f, cap = StrokeCap.Round)
-            drawCircle(skinBright, w * 0.056f, Offset(cx + w * 0.25f, h * 0.63f + bob))
+            drawLine(jellabiyaShade, Offset(cx + w * 0.16f, h * 0.45f + bob), Offset(cx + w * 0.25f, h * 0.59f + bob), strokeWidth = w * 0.125f, cap = StrokeCap.Round)
+            drawLine(jellabiyaLight, Offset(cx + w * 0.16f, h * 0.445f + bob), Offset(cx + w * 0.245f, h * 0.58f + bob), strokeWidth = w * 0.092f, cap = StrokeCap.Round)
+            drawCircle(skinBright, w * 0.054f, Offset(cx + w * 0.255f, h * 0.62f + bob))
         }
 
         // Stacked farm products (milk/eggs/wool/fur) or meat slabs carried overhead!
