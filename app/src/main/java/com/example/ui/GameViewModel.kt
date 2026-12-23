@@ -1566,6 +1566,23 @@ class GameViewModel(application: Application) : AndroidViewModel(application) {
                     updated
                 }
             }
+            AdRewardType.COINS_10K -> {
+                val reward = 10_000L
+                val newCoins = state.coins + reward
+                val newPeak = maxOf(state.peakCoins, newCoins)
+                val unlocked = checkNewCityUnlock(state.peakCoins, newPeak)
+                spawnPopup("+${GameFormat.coins(reward)}!", 0.50f, 0.34f)
+                showBanner("مبروك! ربحت 10,000 قروش من الإعلان!")
+                val updated = state.copy(
+                    adBreak = null,
+                    coins = newCoins,
+                    peakCoins = newPeak,
+                    totalCoinsEarned = state.totalCoinsEarned + reward,
+                    newlyUnlockedCity = unlocked ?: state.newlyUnlockedCity
+                )
+                viewModelScope.launch { repository.saveSnapshot(updated) }
+                updated
+            }
         }
     }
 

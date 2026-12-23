@@ -42,6 +42,7 @@ import androidx.compose.material.icons.rounded.Grass
 import androidx.compose.material.icons.rounded.Inventory2
 import androidx.compose.material.icons.rounded.LocalHospital
 import androidx.compose.material.icons.rounded.Pets
+import androidx.compose.material.icons.rounded.PlayCircle
 import androidx.compose.material.icons.rounded.Restaurant
 import androidx.compose.material.icons.rounded.Savings
 import androidx.compose.material.icons.rounded.ShoppingCart
@@ -280,6 +281,7 @@ fun ZerebaPenScene(
     onSellWheat: () -> Unit,
     onUpgradeWheat: () -> Unit,
     onWheatPlotTap: (Int) -> Unit,
+    onWatchAd10k: () -> Unit,
     onOpenShop: () -> Unit,
     onOpenMarket: () -> Unit,
     onOpenButcher: () -> Unit,
@@ -904,6 +906,49 @@ fun ZerebaPenScene(
             // SCREEN-FIXED OVERLAY HUD (Joystick Left | Wheat Plant/Sell + Context Center | Shop Right)
             val ledAnimal = state.leadingAnimal
 
+            // Top-left online-only Watch Ad & Win 10,000 button
+            if (state.isOnline) {
+                CompositionLocalProvider(LocalLayoutDirection provides LayoutDirection.Rtl) {
+                    Surface(
+                        modifier = Modifier
+                            .align(Alignment.TopStart)
+                            .padding(top = 6.dp, start = 10.dp)
+                            .heightIn(min = 48.dp)
+                            .zIndex(34f)
+                            .clip(RoundedCornerShape(16.dp))
+                            .clickable {
+                                haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                                onWatchAd10k()
+                            }
+                            .testTag("btn_watch_ad_10k"),
+                        shape = RoundedCornerShape(16.dp),
+                        color = Color(0xFF3E2813),
+                        border = androidx.compose.foundation.BorderStroke(1.8.dp, CoinGoldBright),
+                        shadowElevation = 4.dp
+                    ) {
+                        Row(
+                            modifier = Modifier.padding(horizontal = 10.dp, vertical = 6.dp),
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            Icon(
+                                imageVector = Icons.Rounded.PlayCircle,
+                                contentDescription = "شاهد إعلان واربح 10000",
+                                tint = CoinGoldBright,
+                                modifier = Modifier.size(20.dp)
+                            )
+                            Spacer(Modifier.width(5.dp))
+                            Text(
+                                text = "شاهد إعلان واربح 10000",
+                                fontWeight = FontWeight.ExtraBold,
+                                fontSize = 11.sp,
+                                color = Color.White,
+                                maxLines = 1
+                            )
+                        }
+                    }
+                }
+            }
+
             // Top quick-collect cash pill
             if (state.pendingTotalCash > 0L) {
                 CompositionLocalProvider(LocalLayoutDirection provides LayoutDirection.Rtl) {
@@ -911,6 +956,7 @@ fun ZerebaPenScene(
                         modifier = Modifier
                             .align(Alignment.TopEnd)
                             .padding(top = 6.dp, end = 10.dp)
+                            .heightIn(min = 48.dp)
                             .zIndex(34f)
                             .clip(RoundedCornerShape(14.dp))
                             .clickable {

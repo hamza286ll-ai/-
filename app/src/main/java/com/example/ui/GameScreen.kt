@@ -23,6 +23,7 @@ import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.LifecycleEventObserver
 import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import com.example.data.AdRewardType
 import com.example.ui.components.AdBreakDialog
 import com.example.ui.components.AdOfferDialog
 import com.example.ui.components.AnimalFarmShopSheet
@@ -115,6 +116,7 @@ fun GameScreen(
             onSellWheat = viewModel::harvestAndSellWheat,
             onUpgradeWheat = viewModel::upgradeWheatField,
             onWheatPlotTap = viewModel::onWheatPlotTapped,
+            onWatchAd10k = { viewModel.startAdBreak(AdRewardType.COINS_10K) },
             onOpenShop = { viewModel.setShowShopSheet(true) },
             onOpenMarket = { viewModel.setShowLivestockMarket(true) },
             onOpenButcher = { viewModel.setShowButcherShop(true) },

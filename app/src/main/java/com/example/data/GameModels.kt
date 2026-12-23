@@ -435,6 +435,10 @@ enum class AdRewardType(
     COINS_BUNDLE_3_ADS(
         titleAr = "20,000 قروش (3 إعلانات)",
         rewardDescAr = "كمّل 3 إعلانات وخد 20,000 قروش فورية!"
+    ),
+    COINS_10K(
+        titleAr = "اربح 10,000 قروش",
+        rewardDescAr = "شاهد إعلان 30 ثانية واربح 10,000 قروش فورية!"
     )
 }
 
