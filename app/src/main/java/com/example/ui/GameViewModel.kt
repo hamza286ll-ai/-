@@ -131,6 +131,7 @@ class GameViewModel(application: Application) : AndroidViewModel(application) {
                 workerCount = saved.workerCount,
                 feedRemainingSec = newFeedSec,
                 doubleCoinsRemainingSec = newDoubleSec,
+                coinAdProgress = saved.coinAdProgress.coerceIn(0, 2),
                 animals = mappedAnimals,
                 offlineReport = report
             )
@@ -536,10 +537,17 @@ class GameViewModel(application: Application) : AndroidViewModel(application) {
             return
         }
         adTickAccumulator = 0f
+        val isBundle = type == AdRewardType.COINS_BUNDLE_3_ADS
         _uiState.update {
             it.copy(
                 pendingAdOffer = null,
-                adBreak = AdBreakState(rewardType = type, secondsRemaining = 30, totalSeconds = 30)
+                adBreak = AdBreakState(
+                    rewardType = type,
+                    secondsRemaining = 30,
+                    totalSeconds = 30,
+                    stepIndex = if (isBundle) (current.coinAdProgress + 1).coerceIn(1, 3) else 0,
+                    stepTotal = if (isBundle) 3 else 0
+                )
             )
         }
     }
@@ -596,6 +604,35 @@ class GameViewModel(application: Application) : AndroidViewModel(application) {
                 showBanner("مبروك! وسعنا الزريبة للمستوى $nextLevel — السعة بقت ${updated.penCapacity}!")
                 viewModelScope.launch { repository.saveSnapshot(updated) }
                 updated
+            }
+            AdRewardType.COINS_BUNDLE_3_ADS -> {
+                val nextProgress = state.coinAdProgress + 1
+                if (nextProgress >= 3) {
+                    val reward = 20_000L
+                    val newCoins = state.coins + reward
+                    val newPeak = maxOf(state.peakCoins, newCoins)
+                    val unlocked = checkNewCityUnlock(state.peakCoins, newPeak)
+                    spawnPopup("+20,000!", 0.50f, 0.34f)
+                    showBanner("مبروك! كمّلت 3 إعلانات وكسبت 20,000 قروش!")
+                    val updated = state.copy(
+                        adBreak = null,
+                        coinAdProgress = 0,
+                        coins = newCoins,
+                        peakCoins = newPeak,
+                        totalCoinsEarned = state.totalCoinsEarned + reward,
+                        newlyUnlockedCity = unlocked ?: state.newlyUnlockedCity
+                    )
+                    viewModelScope.launch { repository.saveSnapshot(updated) }
+                    updated
+                } else {
+                    showBanner("ممتاز! باقي ليك ${3 - nextProgress} إعلان عشان تاخد 20,000 قروش")
+                    val updated = state.copy(
+                        adBreak = null,
+                        coinAdProgress = nextProgress
+                    )
+                    viewModelScope.launch { repository.saveSnapshot(updated) }
+                    updated
+                }
             }
         }
     }

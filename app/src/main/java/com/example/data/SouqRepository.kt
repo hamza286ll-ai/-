@@ -25,6 +25,7 @@ class SouqRepository(private val dao: SouqDao) {
             workerCount = 0,
             feedRemainingSec = 0,
             doubleCoinsRemainingSec = 0,
+            coinAdProgress = 0,
             lastSavedMs = System.currentTimeMillis()
         )
         dao.saveGameState(initial)
@@ -69,6 +70,7 @@ class SouqRepository(private val dao: SouqDao) {
                 workerCount = state.workerCount,
                 feedRemainingSec = state.feedRemainingSec,
                 doubleCoinsRemainingSec = state.doubleCoinsRemainingSec,
+                coinAdProgress = state.coinAdProgress,
                 lastSavedMs = System.currentTimeMillis()
             )
         )

@@ -243,7 +243,11 @@ fun AdBreakDialog(
                     color = PalmGreen
                 ) {
                     Text(
-                        text = "إعلان تجريبي • متاح مع الإنترنت",
+                        text = if (adBreak.stepTotal > 0) {
+                            "إعلان ${adBreak.stepIndex} من ${adBreak.stepTotal} • متاح مع الإنترنت"
+                        } else {
+                            "إعلان تجريبي • متاح مع الإنترنت"
+                        },
                         style = MaterialTheme.typography.labelMedium,
                         color = Color.White,
                         modifier = Modifier.padding(horizontal = 12.dp, vertical = 5.dp)

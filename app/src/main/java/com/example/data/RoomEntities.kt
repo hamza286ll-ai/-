@@ -16,6 +16,7 @@ data class GameStateEntity(
     val workerCount: Int = 0,
     val feedRemainingSec: Int = 0,
     val doubleCoinsRemainingSec: Int = 0,
+    val coinAdProgress: Int = 0,
     val lastSavedMs: Long = System.currentTimeMillis()
 )
 

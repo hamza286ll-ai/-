@@ -13,6 +13,9 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
@@ -27,6 +30,7 @@ import com.example.ui.components.CitiesBottomSheet
 import com.example.ui.components.NewCityUnlockedDialog
 import com.example.ui.components.OfflineEarningsDialog
 import com.example.ui.components.PortSudanExportDialog
+import com.example.ui.components.PrivacyPolicyDialog
 import com.example.ui.components.TopHudBar
 import com.example.ui.components.ZerebaPenScene
 import com.example.ui.theme.CoinGoldBright
@@ -38,6 +42,7 @@ fun GameScreen(
 ) {
     val state by viewModel.uiState.collectAsStateWithLifecycle()
     val lifecycleOwner = LocalLifecycleOwner.current
+    var showPrivacyPolicy by remember { mutableStateOf(false) }
 
     // Guarantee progress is saved when app goes to background or closes
     DisposableEffect(lifecycleOwner) {
@@ -96,6 +101,7 @@ fun GameScreen(
             onCollectCoin = viewModel::collectCoin,
             onCollectAll = viewModel::collectAllCoins,
             onExportClick = { viewModel.setShowExportDialog(true) },
+            onPrivacyClick = { showPrivacyPolicy = true },
             modifier = Modifier
                 .fillMaxWidth()
                 .weight(1f)
@@ -155,6 +161,12 @@ fun GameScreen(
             state = state,
             onSendShipment = viewModel::exportShipment,
             onDismiss = { viewModel.setShowExportDialog(false) }
+        )
+    }
+
+    if (showPrivacyPolicy) {
+        PrivacyPolicyDialog(
+            onDismiss = { showPrivacyPolicy = false }
         )
     }
 }

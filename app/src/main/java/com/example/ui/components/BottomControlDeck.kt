@@ -111,6 +111,15 @@ fun BottomControlDeck(
             ) {
                 item {
                     AdChip(
+                        label = "20,000 قروش (${state.coinAdProgress}/3)",
+                        icon = Icons.Rounded.AutoAwesome,
+                        accent = Color(0xFFFFD54F),
+                        onClick = { onWatchAd(AdRewardType.COINS_BUNDLE_3_ADS) },
+                        modifier = Modifier.testTag("btn_ad_20k_coins")
+                    )
+                }
+                item {
+                    AdChip(
                         label = if (state.isDoubleCoinsActive) "×2 (${GameFormat.timer(state.doubleCoinsRemainingSec)})" else "ضاعف القروش ×2",
                         icon = Icons.Rounded.AutoAwesome,
                         accent = CoinGold,

@@ -61,14 +61,14 @@ class FarmSoundManager(context: Context) {
             AnimalType.COW -> cowId
             AnimalType.CAMEL -> camelId
         }
-        val pitch = 0.94f + Random.nextFloat() * 0.12f
+        val pitch = 0.98f + Random.nextFloat() * 0.04f
         playLoaded(id, volume, pitch)
     }
 
-    fun playBird(volume: Float = 0.28f) {
+    fun playBird(volume: Float = 0.30f) {
         if (!isEnabled) return
         val id = birdIds.random()
-        val pitch = 0.95f + Random.nextFloat() * 0.12f
+        val pitch = 0.98f + Random.nextFloat() * 0.04f
         playLoaded(id, volume, pitch)
     }
 

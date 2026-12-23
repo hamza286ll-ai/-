@@ -145,6 +145,10 @@ enum class AdRewardType(
     FREE_PEN_UPGRADE(
         titleAr = "توسيع الزريبة مجاناً",
         rewardDescAr = "بيطور الزريبة مستوى جديد (+4 أماكن زيادة) مجاناً!"
+    ),
+    COINS_BUNDLE_3_ADS(
+        titleAr = "20,000 قروش (3 إعلانات)",
+        rewardDescAr = "كمّل 3 إعلانات وخد 20,000 قروش فورية!"
     )
 }
 
@@ -178,7 +182,9 @@ data class OfflineReport(
 data class AdBreakState(
     val rewardType: AdRewardType,
     val secondsRemaining: Int,
-    val totalSeconds: Int = 30
+    val totalSeconds: Int = 30,
+    val stepIndex: Int = 0,
+    val stepTotal: Int = 0
 )
 
 data class GameUiState(
@@ -195,6 +201,7 @@ data class GameUiState(
     val workerCount: Int = 0,
     val feedRemainingSec: Int = 0,
     val doubleCoinsRemainingSec: Int = 0,
+    val coinAdProgress: Int = 0,
     val animals: List<PenAnimal> = emptyList(),
     val floatingPopups: List<FloatingPopup> = emptyList(),
     val bannerMessage: String? = null,

@@ -8,7 +8,6 @@ import androidx.compose.animation.core.infiniteRepeatable
 import androidx.compose.animation.core.rememberInfiniteTransition
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.Canvas
-import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -31,15 +30,22 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.DirectionsBoat
 import androidx.compose.material.icons.rounded.LocalHospital
 import androidx.compose.material.icons.rounded.MonetizationOn
+import androidx.compose.material.icons.rounded.PrivacyTip
 import androidx.compose.material.icons.rounded.Savings
 import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.mutableStateMapOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberUpdatedState
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -49,25 +55,22 @@ import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.ColorFilter
-import androidx.compose.ui.graphics.ColorMatrix
 import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.drawscope.DrawScope
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
-import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.platform.testTag
-import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.compose.ui.zIndex
+import com.example.data.AnimalType
 import com.example.data.CityId
 import com.example.data.FloatingPopup
 import com.example.data.GameUiState
@@ -87,9 +90,63 @@ import com.example.ui.theme.SandGround
 import com.example.ui.theme.SandGroundDark
 import com.example.ui.theme.SandGroundLight
 import com.example.ui.theme.SickRed
+import kotlinx.coroutines.delay
 import kotlin.math.PI
+import kotlin.math.abs
+import kotlin.math.hypot
 import kotlin.math.roundToInt
 import kotlin.math.sin
+import kotlin.random.Random
+
+private enum class MotionMode { IDLE, WALKING, GRAZING }
+
+private class AnimalMotionState(
+    var x: Float,
+    var y: Float,
+    var targetX: Float,
+    var targetY: Float,
+    var facingRight: Boolean,
+    var mode: MotionMode,
+    var modeTimerSec: Float,
+    var stepPhase: Float,
+    var walkBlend: Float,
+    var grazeBlend: Float
+)
+
+private fun pickPenTarget(rng: Random): Pair<Float, Float> {
+    val roll = rng.nextFloat()
+    return when {
+        // Near feeding trough
+        roll < 0.35f -> Pair(
+            0.14f + rng.nextFloat() * 0.18f,
+            0.44f + rng.nextFloat() * 0.14f
+        )
+        // Near water basin
+        roll < 0.50f -> Pair(
+            0.64f + rng.nextFloat() * 0.18f,
+            0.44f + rng.nextFloat() * 0.14f
+        )
+        // Roaming freely across the zereba pen
+        else -> Pair(
+            0.14f + rng.nextFloat() * 0.72f,
+            0.36f + rng.nextFloat() * 0.42f
+        )
+    }
+}
+
+private fun AnimalType.walkSpeedPerSec(): Float = when (this) {
+    AnimalType.GOAT -> 0.072f
+    AnimalType.SHEEP -> 0.064f
+    AnimalType.COW -> 0.048f
+    AnimalType.CAMEL -> 0.042f
+}
+
+private fun AnimalType.strideRadPerSec(): Float = when (this) {
+    AnimalType.GOAT -> 7.6f
+    AnimalType.SHEEP -> 7.0f
+    AnimalType.COW -> 5.4f
+    AnimalType.CAMEL -> 4.6f
+}
 
 @Composable
 fun ZerebaPenScene(
@@ -97,6 +154,7 @@ fun ZerebaPenScene(
     onCollectCoin: (Long) -> Unit,
     onCollectAll: () -> Unit,
     onExportClick: () -> Unit,
+    onPrivacyClick: () -> Unit,
     modifier: Modifier = Modifier
 ) {
     val haptics = LocalHapticFeedback.current
@@ -130,9 +188,138 @@ fun ZerebaPenScene(
     )
 
     val cityAnimals = remember(state.animals, state.activeCity) {
-        state.animals
-            .filter { it.cityId == state.activeCity }
-            .sortedBy { it.normY }
+        state.animals.filter { it.cityId == state.activeCity }
+    }
+    val currentCityAnimals by rememberUpdatedState(cityAnimals)
+    val animalIdsKey = remember(cityAnimals) { cityAnimals.map { it.id } }
+    val motionMap = remember(state.activeCity) { mutableStateMapOf<Long, AnimalMotionState>() }
+    var motionTick by remember { mutableIntStateOf(0) }
+    val rng = remember { Random(System.currentTimeMillis()) }
+
+    // Keep motion state map synchronized only when animals are added or removed
+    LaunchedEffect(state.activeCity, animalIdsKey) {
+        val activeAnimals = currentCityAnimals
+        val activeIds = activeAnimals.mapTo(mutableSetOf()) { it.id }
+        val staleIds = motionMap.keys.filter { it !in activeIds }
+        staleIds.forEach { motionMap.remove(it) }
+
+        activeAnimals.forEachIndexed { idx, animal ->
+            if (animal.id !in motionMap) {
+                val (tx, ty) = pickPenTarget(rng)
+                val initialMode = when (idx % 3) {
+                    0 -> MotionMode.WALKING
+                    1 -> MotionMode.GRAZING
+                    else -> MotionMode.IDLE
+                }
+                val initialTimer = when (initialMode) {
+                    MotionMode.WALKING -> 2.5f + rng.nextFloat() * 4.0f
+                    MotionMode.GRAZING -> 2.6f + rng.nextFloat() * 3.6f
+                    MotionMode.IDLE -> 1.4f + rng.nextFloat() * 2.4f
+                }
+                motionMap[animal.id] = AnimalMotionState(
+                    x = animal.normX.coerceIn(0.12f, 0.88f),
+                    y = animal.normY.coerceIn(0.35f, 0.80f),
+                    targetX = tx,
+                    targetY = ty,
+                    facingRight = if (initialMode == MotionMode.WALKING) tx >= animal.normX else animal.facingRight,
+                    mode = initialMode,
+                    modeTimerSec = initialTimer,
+                    stepPhase = rng.nextFloat() * (2f * PI).toFloat(),
+                    walkBlend = if (initialMode == MotionMode.WALKING) 1f else 0f,
+                    grazeBlend = if (initialMode == MotionMode.GRAZING) 0.8f else 0f
+                )
+            }
+        }
+    }
+
+    // Lightweight UI-only animation loop for smooth natural walking & grazing
+    LaunchedEffect(state.activeCity) {
+        while (true) {
+            delay(33L)
+            val dt = 0.033f
+            currentCityAnimals.forEach { animal ->
+                val m = motionMap[animal.id] ?: return@forEach
+                if (animal.isSick) {
+                    m.mode = MotionMode.IDLE
+                    m.walkBlend = (m.walkBlend - dt * 3.5f).coerceAtLeast(0f)
+                    m.grazeBlend = (m.grazeBlend - dt * 2.8f).coerceAtLeast(0f)
+                    m.stepPhase += dt * 1.4f
+                    return@forEach
+                }
+
+                m.modeTimerSec -= dt
+                when (m.mode) {
+                    MotionMode.WALKING -> {
+                        m.grazeBlend = (m.grazeBlend - dt * 3.2f).coerceAtLeast(0f)
+                        m.walkBlend = (m.walkBlend + dt * 4.2f).coerceAtMost(1f)
+                        val dx = m.targetX - m.x
+                        val dy = m.targetY - m.y
+                        val dist = hypot(dx, dy)
+                        if (dist > 0.015f && m.modeTimerSec > 0f) {
+                            // Scale speed subtly with walkBlend so animal accelerates smoothly out of rest
+                            val step = animal.type.walkSpeedPerSec() * (0.25f + 0.75f * m.walkBlend) * dt
+                            val ratio = (step / dist).coerceAtMost(1f)
+                            m.x = (m.x + dx * ratio).coerceIn(0.12f, 0.88f)
+                            m.y = (m.y + dy * ratio).coerceIn(0.35f, 0.80f)
+                            if (abs(dx) > 0.002f) {
+                                m.facingRight = dx >= 0f
+                            }
+                            m.stepPhase += dt * animal.type.strideRadPerSec()
+                        } else {
+                            if (rng.nextFloat() < 0.65f) {
+                                m.mode = MotionMode.GRAZING
+                                m.modeTimerSec = 3.2f + rng.nextFloat() * 3.4f
+                            } else {
+                                m.mode = MotionMode.IDLE
+                                m.modeTimerSec = 1.8f + rng.nextFloat() * 2.0f
+                            }
+                        }
+                    }
+
+                    MotionMode.GRAZING -> {
+                        m.walkBlend = (m.walkBlend - dt * 4.2f).coerceAtLeast(0f)
+                        m.grazeBlend = (m.grazeBlend + dt * 2.0f).coerceAtMost(1f)
+                        m.stepPhase += dt * 4.4f
+                        if (m.modeTimerSec <= 0f) {
+                            if (rng.nextFloat() < 0.72f) {
+                                val (tx, ty) = pickPenTarget(rng)
+                                m.targetX = tx
+                                m.targetY = ty
+                                m.mode = MotionMode.WALKING
+                                m.modeTimerSec = 4.5f + rng.nextFloat() * 4.0f
+                            } else {
+                                m.mode = MotionMode.IDLE
+                                m.modeTimerSec = 1.6f + rng.nextFloat() * 1.8f
+                            }
+                        }
+                    }
+
+                    MotionMode.IDLE -> {
+                        m.walkBlend = (m.walkBlend - dt * 4.2f).coerceAtLeast(0f)
+                        m.grazeBlend = (m.grazeBlend - dt * 2.2f).coerceAtLeast(0f)
+                        m.stepPhase += dt * 1.8f
+                        if (m.modeTimerSec <= 0f) {
+                            if (rng.nextFloat() < 0.80f) {
+                                val (tx, ty) = pickPenTarget(rng)
+                                m.targetX = tx
+                                m.targetY = ty
+                                m.mode = MotionMode.WALKING
+                                m.modeTimerSec = 4.5f + rng.nextFloat() * 4.0f
+                            } else {
+                                m.mode = MotionMode.GRAZING
+                                m.modeTimerSec = 2.8f + rng.nextFloat() * 2.7f
+                            }
+                        }
+                    }
+                }
+            }
+            motionTick++
+        }
+    }
+
+    // Read motionTick so depth sorting and sprite positions update every frame smoothly
+    val sortedAnimals = remember(cityAnimals, motionTick) {
+        cityAnimals.sortedBy { motionMap[it.id]?.y ?: it.normY }
     }
 
     CompositionLocalProvider(LocalLayoutDirection provides LayoutDirection.Ltr) {
@@ -150,29 +337,36 @@ fun ZerebaPenScene(
             drawZerebaGround(state.activeCity, state.isFeedActive, state.penLevel, phase)
         }
 
-        // Depth-sorted 3D livestock sprites + bouncing coins + red sick alerts
-        cityAnimals.forEach { animal ->
-            val bobOffset = sin(phase + animal.id * 1.37f) * 3.5f
+        // Depth-sorted articulated livestock sprites with real leg-striding & neck grazing
+        sortedAnimals.forEach { animal ->
+            val motion = motionMap[animal.id]
+            val liveX = motion?.x ?: animal.normX
+            val liveY = motion?.y ?: animal.normY
+            val facingRight = motion?.facingRight ?: animal.facingRight
+            val stepPhase = motion?.stepPhase ?: (phase + animal.id)
+            val walkBlend = motion?.walkBlend ?: 0f
+            val grazeBlend = motion?.grazeBlend ?: 0f
+
             val baseDp = (118f * animal.type.scaleFactor).coerceIn(104f, 160f)
-            val centerX = animal.normX * widthPx
-            val groundY = animal.normY * heightPx
+            val centerX = liveX * widthPx
+            val groundY = liveY * heightPx
 
             Box(
                 modifier = Modifier
-                    .zIndex(animal.normY * 100f)
+                    .zIndex(liveY * 100f)
                     .offset {
                         IntOffset(
                             x = (centerX - (baseDp.dp.toPx() / 2f)).roundToInt(),
-                            y = (groundY - (baseDp.dp.toPx() * 0.92f) + bobOffset).roundToInt()
+                            y = (groundY - (baseDp.dp.toPx() * 0.92f)).roundToInt()
                         )
                     }
                     .size(width = baseDp.dp, height = (baseDp * 1.18f).dp),
                 contentAlignment = Alignment.BottomCenter
             ) {
-                // Ground contact shadow
+                // Ground contact shadow (widens very slightly while striding)
                 Canvas(
                     modifier = Modifier
-                        .size(width = (baseDp * 0.72f).dp, height = 18.dp)
+                        .size(width = (baseDp * (0.72f + 0.08f * walkBlend)).dp, height = 18.dp)
                         .offset(y = (-4).dp)
                 ) {
                     drawOval(
@@ -182,21 +376,37 @@ fun ZerebaPenScene(
                     )
                 }
 
-                // 3D animal sprite (clickable too!)
+                // Grass / hay tuft right beneath the lowered muzzle while grazing
+                if (grazeBlend > 0.25f && !animal.isSick) {
+                    val tuftOffsetX = if (facingRight) (baseDp * 0.44f).dp else (-baseDp * 0.44f).dp
+                    val tuftColor = if (state.isFeedActive) PalmGreenBright else Color(0xFF6B9E36)
+                    val sway = sin(stepPhase * 3f) * 2.2f
+                    Canvas(
+                        modifier = Modifier
+                            .align(Alignment.BottomCenter)
+                            .offset(x = tuftOffsetX, y = (-6).dp)
+                            .size(24.dp)
+                            .graphicsLayer { alpha = ((grazeBlend - 0.2f) / 0.8f).coerceIn(0f, 1f) }
+                    ) {
+                        val cx = size.width / 2f
+                        val by = size.height - 2f
+                        drawLine(tuftColor, Offset(cx, by), Offset(cx - 6f + sway, by - 12f), strokeWidth = 3.2f, cap = StrokeCap.Round)
+                        drawLine(tuftColor, Offset(cx, by), Offset(cx + sway * 0.6f, by - 15f), strokeWidth = 3.2f, cap = StrokeCap.Round)
+                        drawLine(Color(0xFFC9A641), Offset(cx, by), Offset(cx + 6f + sway, by - 11f), strokeWidth = 2.8f, cap = StrokeCap.Round)
+                    }
+                }
+
+                // Articulated 6-layer sprite: legs stride independently & neck bends down to eat
                 val interactionSource = remember { MutableInteractionSource() }
-                Image(
-                    painter = painterResource(id = animal.type.imageRes),
-                    contentDescription = animal.type.titleAr,
-                    contentScale = ContentScale.Fit,
-                    colorFilter = if (animal.isSick) {
-                        ColorFilter.colorMatrix(ColorMatrix().apply { setToSaturation(0.32f) })
-                    } else null,
+                ArticulatedAnimalSprite(
+                    type = animal.type,
+                    facingRight = facingRight,
+                    walkBlend = walkBlend,
+                    grazeBlend = grazeBlend,
+                    stepPhase = stepPhase,
+                    isSick = animal.isSick,
                     modifier = Modifier
                         .size(baseDp.dp)
-                        .graphicsLayer {
-                            scaleX = if (animal.facingRight) 1f else -1f
-                            rotationZ = if (animal.isSick) -5f else sin(phase + animal.id) * 1.4f
-                        }
                         .clickable(
                             interactionSource = interactionSource,
                             indication = null
@@ -413,6 +623,29 @@ fun ZerebaPenScene(
                         color = Color.White
                     )
                 }
+            }
+        }
+
+        // Subtle Privacy Policy button (48dp touch target) in bottom-right corner of pen
+        Surface(
+            modifier = Modifier
+                .align(Alignment.BottomEnd)
+                .padding(horizontal = 10.dp, vertical = 12.dp)
+                .zIndex(225f),
+            shape = CircleShape,
+            color = EarthBrownDeep.copy(alpha = 0.72f),
+            border = androidx.compose.foundation.BorderStroke(1.dp, CoinGold.copy(alpha = 0.45f))
+        ) {
+            IconButton(
+                onClick = onPrivacyClick,
+                modifier = Modifier.testTag("btn_privacy_policy")
+            ) {
+                Icon(
+                    imageVector = Icons.Rounded.PrivacyTip,
+                    contentDescription = "سياسة الخصوصية",
+                    tint = Color(0xFFFFF0C8),
+                    modifier = Modifier.size(20.dp)
+                )
             }
         }
 
