@@ -14,12 +14,15 @@ import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.rounded.Agriculture
 import androidx.compose.material.icons.rounded.Close
 import androidx.compose.material.icons.rounded.Diamond
+import androidx.compose.material.icons.rounded.Grass
 import androidx.compose.material.icons.rounded.MonetizationOn
 import androidx.compose.material.icons.rounded.Restaurant
 import androidx.compose.material.icons.rounded.Storefront
@@ -559,3 +562,228 @@ fun GemWalletDialog(
         }
     }
 }
+
+@Composable
+fun CropMarketDialog(
+    state: GameUiState,
+    onSellWheat: () -> Unit,
+    onSellCorn: () -> Unit,
+    onSellAllCrops: () -> Unit,
+    onHarvestWheat: () -> Unit,
+    onHarvestCorn: () -> Unit,
+    onUpgradeWheat: () -> Unit,
+    onUpgradeCorn: () -> Unit,
+    onDismiss: () -> Unit
+) {
+    Dialog(
+        onDismissRequest = onDismiss,
+        properties = DialogProperties(usePlatformDefaultWidth = false)
+    ) {
+        Surface(
+            modifier = Modifier
+                .widthIn(max = 560.dp)
+                .fillMaxWidth()
+                .padding(horizontal = 16.dp, vertical = 12.dp)
+                .testTag("dialog_crop_market"),
+            shape = RoundedCornerShape(24.dp),
+            color = CreamCard,
+            border = androidx.compose.foundation.BorderStroke(2.2.dp, Color(0xFF1F7A38))
+        ) {
+            Column(
+                modifier = Modifier
+                    .padding(16.dp)
+                    .verticalScroll(rememberScrollState()),
+                verticalArrangement = Arrangement.spacedBy(10.dp)
+            ) {
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Icon(
+                        imageVector = Icons.Rounded.Storefront,
+                        contentDescription = "سوق المحاصيل",
+                        tint = Color(0xFF1F7A38),
+                        modifier = Modifier.size(26.dp)
+                    )
+                    Spacer(Modifier.width(8.dp))
+                    Column(modifier = Modifier.weight(1f)) {
+                        Text(
+                            text = "سوق المحاصيل (قمح وذرة)",
+                            style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.ExtraBold),
+                            color = EarthBrownDeep
+                        )
+                        Text(
+                            text = "بيع القمح والذرة مباشرة بأعلى سعر!",
+                            style = MaterialTheme.typography.labelMedium,
+                            color = EarthBrown
+                        )
+                    }
+                    IconButton(onClick = onDismiss, modifier = Modifier.testTag("btn_close_crop_market")) {
+                        Icon(Icons.Rounded.Close, contentDescription = "إغلاق", tint = EarthBrownDeep)
+                    }
+                }
+
+                // Crop cards side by side in landscape
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.spacedBy(10.dp)
+                ) {
+                    CropMarketCard(
+                        title = "القمح",
+                        icon = Icons.Rounded.Grass,
+                        accent = Color(0xFFD97706),
+                        stored = state.storedWheat,
+                        readyInField = state.readyWheatCount,
+                        pricePerUnit = GameUiState.WHEAT_PRICE_PER_SQUARE,
+                        fieldSize = state.wheatSquareCount,
+                        canUpgrade = state.wheatCanUpgrade,
+                        upgradeCost = state.wheatUpgradeCost,
+                        canAffordUpgrade = state.coins >= state.wheatUpgradeCost,
+                        sellTag = "btn_crop_sell_wheat",
+                        harvestTag = "btn_crop_harvest_wheat",
+                        upgradeTag = "btn_crop_up_wheat",
+                        onSell = onSellWheat,
+                        onHarvest = onHarvestWheat,
+                        onUpgrade = onUpgradeWheat,
+                        modifier = Modifier.weight(1f)
+                    )
+                    CropMarketCard(
+                        title = "الذرة",
+                        icon = Icons.Rounded.Agriculture,
+                        accent = Color(0xFF2E7D32),
+                        stored = state.storedCorn,
+                        readyInField = state.readyCornCount,
+                        pricePerUnit = GameUiState.CORN_PRICE_PER_SQUARE,
+                        fieldSize = state.cornSquareCount,
+                        canUpgrade = state.cornCanUpgrade,
+                        upgradeCost = state.cornUpgradeCost,
+                        canAffordUpgrade = state.coins >= state.cornUpgradeCost,
+                        sellTag = "btn_crop_sell_corn",
+                        harvestTag = "btn_crop_harvest_corn",
+                        upgradeTag = "btn_crop_up_corn",
+                        onSell = onSellCorn,
+                        onHarvest = onHarvestCorn,
+                        onUpgrade = onUpgradeCorn,
+                        modifier = Modifier.weight(1f)
+                    )
+                }
+
+                if (state.totalStoredCrops > 0) {
+                    Button(
+                        onClick = onSellAllCrops,
+                        colors = ButtonDefaults.buttonColors(containerColor = CoinGoldBright, contentColor = EarthBrownDeep),
+                        shape = RoundedCornerShape(16.dp),
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .heightIn(min = 48.dp)
+                            .testTag("btn_crop_sell_all")
+                    ) {
+                        Icon(Icons.Rounded.MonetizationOn, contentDescription = null, modifier = Modifier.size(20.dp))
+                        Spacer(Modifier.width(6.dp))
+                        Text(
+                            text = "بيع كل المحاصيل (${state.totalStoredCrops}) مقابل ${GameFormat.coins(state.totalStoredCropsValue)}",
+                            fontWeight = FontWeight.ExtraBold,
+                            fontSize = 13.sp
+                        )
+                    }
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun CropMarketCard(
+    title: String,
+    icon: androidx.compose.ui.graphics.vector.ImageVector,
+    accent: Color,
+    stored: Int,
+    readyInField: Int,
+    pricePerUnit: Long,
+    fieldSize: Int,
+    canUpgrade: Boolean,
+    upgradeCost: Long,
+    canAffordUpgrade: Boolean,
+    sellTag: String,
+    harvestTag: String,
+    upgradeTag: String,
+    onSell: () -> Unit,
+    onHarvest: () -> Unit,
+    onUpgrade: () -> Unit,
+    modifier: Modifier = Modifier
+) {
+    Surface(
+        modifier = modifier,
+        shape = RoundedCornerShape(18.dp),
+        color = Color.White,
+        border = androidx.compose.foundation.BorderStroke(1.5.dp, accent.copy(alpha = 0.55f))
+    ) {
+        Column(
+            modifier = Modifier.padding(10.dp),
+            verticalArrangement = Arrangement.spacedBy(6.dp)
+        ) {
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Icon(icon, contentDescription = title, tint = accent, modifier = Modifier.size(22.dp))
+                Spacer(Modifier.width(5.dp))
+                Column {
+                    Text(title, fontWeight = FontWeight.ExtraBold, fontSize = 14.sp, color = EarthBrownDeep)
+                    Text("${GameFormat.coins(pricePerUnit)} / حوض • $fieldSize أحواض", fontSize = 10.sp, color = EarthBrown)
+                }
+            }
+
+            Text(
+                text = "المحصول الجاهز للبيع: $stored",
+                fontSize = 11.5.sp,
+                fontWeight = FontWeight.Bold,
+                color = if (stored > 0) PalmGreen else EarthBrown
+            )
+
+            Button(
+                onClick = onSell,
+                enabled = stored > 0,
+                colors = ButtonDefaults.buttonColors(containerColor = accent, contentColor = Color.White),
+                shape = RoundedCornerShape(12.dp),
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .heightIn(min = 48.dp)
+                    .testTag(sellTag)
+            ) {
+                Text(
+                    text = if (stored > 0) "بيع (${GameFormat.coins(stored * pricePerUnit)})" else "لا يوجد محصول",
+                    fontSize = 11.5.sp,
+                    fontWeight = FontWeight.ExtraBold
+                )
+            }
+
+            if (readyInField > 0) {
+                OutlinedButton(
+                    onClick = onHarvest,
+                    shape = RoundedCornerShape(12.dp),
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .heightIn(min = 48.dp)
+                        .testTag(harvestTag)
+                ) {
+                    Text("حصاد ($readyInField) جاهز", fontSize = 11.sp, fontWeight = FontWeight.Bold, color = accent)
+                }
+            }
+
+            if (canUpgrade) {
+                OutlinedButton(
+                    onClick = onUpgrade,
+                    enabled = canAffordUpgrade,
+                    shape = RoundedCornerShape(12.dp),
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .heightIn(min = 48.dp)
+                        .testTag(upgradeTag)
+                ) {
+                    Text("توسعة (${GameFormat.coins(upgradeCost)})", fontSize = 11.sp, fontWeight = FontWeight.Bold)
+                }
+            } else {
+                Text("أقصى توسعة!", fontSize = 10.5.sp, fontWeight = FontWeight.Bold, color = PalmGreen, textAlign = TextAlign.Center, modifier = Modifier.fillMaxWidth())
+            }
+        }
+    }
+}
+

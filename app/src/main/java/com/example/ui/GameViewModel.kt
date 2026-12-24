@@ -174,8 +174,12 @@ class GameViewModel(application: Application) : AndroidViewModel(application) {
                 pendingFarmCash = saved.pendingFarmCash.coerceAtLeast(0L),
                 pendingFarmUsd = saved.pendingFarmUsd.coerceAtLeast(0L),
                 pendingMeatCash = saved.pendingMeatCash.coerceAtLeast(0L),
-                wheatFieldLevel = saved.wheatFieldLevel.coerceIn(1, 9),
+                wheatFieldLevel = saved.wheatFieldLevel.coerceIn(1, 3),
                 wheatPlots = GameUiState.decodeWheatPlots(saved.wheatPlotsRaw),
+                cornFieldLevel = saved.cornFieldLevel.coerceIn(1, 3),
+                cornPlots = GameUiState.decodeCropPlots(saved.cornPlotsRaw, GameUiState.MAX_CORN_PLOTS),
+                storedWheat = saved.storedWheat.coerceAtLeast(0),
+                storedCorn = saved.storedCorn.coerceAtLeast(0),
                 buildingLevels = buildingLevels,
                 questProgress = questProgress,
                 claimedQuests = claimedQuests,
@@ -331,12 +335,32 @@ class GameViewModel(application: Application) : AndroidViewModel(application) {
             } else plot
         }
         if (anyWheatReadyNow) {
-            spawnPopup("القمح جاهز للحصاد!", 0.36f, 0.72f)
+            spawnPopup("القمح جاهز للحصاد!", 0.44f, 0.75f)
+        }
+
+        // Grow planted corn plots smoothly from seeds (0f) -> ripe golden corn (1f)
+        val cornStep = dt / current.cornGrowDurationSec
+        val activeCornCount = current.cornSquareCount
+        var anyCornReadyNow = false
+        val updatedCornPlots = current.cornPlots.map { plot ->
+            if (plot.index < activeCornCount && plot.state == WheatPlotState.GROWING) {
+                val np = (plot.progress + cornStep).coerceIn(0f, 1f)
+                if (np >= 1f) {
+                    anyCornReadyNow = true
+                    plot.copy(state = WheatPlotState.READY, progress = 1f)
+                } else {
+                    plot.copy(progress = np)
+                }
+            } else plot
+        }
+        if (anyCornReadyNow) {
+            spawnPopup("الذرة جاهزة للحصاد!", 0.80f, 0.80f)
         }
 
         var updatedState = current.copy(
             animals = updatedAnimals,
             wheatPlots = updatedWheatPlots,
+            cornPlots = updatedCornPlots,
             flyingCash = updatedParticles,
             pendingFarmCash = current.pendingFarmCash + farmCashAdded,
             pendingFarmUsd = current.pendingFarmUsd + farmUsdAdded,
@@ -629,7 +653,11 @@ class GameViewModel(application: Application) : AndroidViewModel(application) {
         persistNow()
     }
 
-    // ---- Upgradeable Wheat Field (Plant -> Grow -> Sell 1K per square!) ----
+    // ---- Big Upgradeable Wheat & Corn Fields + Dedicated Crop Market (سوق المحاصيل) ----
+
+    fun setShowCropMarket(show: Boolean) {
+        _uiState.value = _uiState.value.copy(showCropMarket = show)
+    }
 
     fun plantAllWheat() {
         val current = _uiState.value
@@ -643,55 +671,48 @@ class GameViewModel(application: Application) : AndroidViewModel(application) {
         }
         if (planted <= 0) {
             if (current.readyWheatCount > 0) {
-                harvestAndSellWheat()
+                harvestWheat()
             } else {
                 showBanner("القمح بينمو هسي — اصبر شوية!")
             }
             return
         }
         var updated = current.copy(wheatPlots = nextPlots)
-        updated = awardXp(updated, (planted * 3).coerceIn(6, 28))
+        updated = awardXp(updated, (planted * 4).coerceIn(8, 30))
         _uiState.value = updated
-        spawnPopup("زرعت $planted مربعات!", 0.36f, 0.72f)
-        showBanner("زرعت $planted مربعات قمح — استنى يقوم وابيع المربع بـ 1K!")
+        spawnPopup("زرعت $planted قمح!", 0.245f, 0.82f)
+        showBanner("زرعت $planted أحواض قمح كبيرة — احصدها وبيعها في سوق المحاصيل!")
+        persistNow()
+    }
+
+    fun harvestWheat() {
+        val current = _uiState.value
+        val activeCount = current.wheatSquareCount
+        var harvested = 0
+        val nextPlots = current.wheatPlots.map { plot ->
+            if (plot.index < activeCount && plot.state == WheatPlotState.READY) {
+                harvested++
+                plot.copy(state = WheatPlotState.EMPTY, progress = 0f)
+            } else plot
+        }
+        if (harvested <= 0) {
+            if (current.emptyWheatCount > 0) plantAllWheat()
+            else showBanner("القمح لسا بينمو — قرّب يقوم!")
+            return
+        }
+        var updated = current.copy(
+            wheatPlots = nextPlots,
+            storedWheat = current.storedWheat + harvested
+        )
+        updated = awardXp(updated, (harvested * 5).coerceIn(10, 45))
+        _uiState.value = updated
+        spawnPopup("+$harvested قمح للسوق", 0.245f, 0.80f)
+        showBanner("حصدت $harvested قمح! روح سوق المحاصيل وبيعه (1K للحوض)!")
         persistNow()
     }
 
     fun harvestAndSellWheat() {
-        val current = _uiState.value
-        val activeCount = current.wheatSquareCount
-        var sold = 0
-        val nextPlots = current.wheatPlots.map { plot ->
-            if (plot.index < activeCount && plot.state == WheatPlotState.READY) {
-                sold++
-                plot.copy(state = WheatPlotState.EMPTY, progress = 0f)
-            } else plot
-        }
-        if (sold <= 0) {
-            if (current.emptyWheatCount > 0) {
-                plantAllWheat()
-            } else {
-                showBanner("القمح لسا بينمو — قرّب يقوم!")
-            }
-            return
-        }
-        val gain = sold * GameUiState.WHEAT_PRICE_PER_SQUARE
-        val newCoins = current.coins + gain
-        val newPeak = maxOf(current.peakCoins, newCoins)
-        val unlocked = checkNewCityUnlock(current.peakCoins, newPeak)
-        var updated = current.copy(
-            coins = newCoins,
-            peakCoins = newPeak,
-            totalCoinsEarned = current.totalCoinsEarned + gain,
-            wheatPlots = nextPlots,
-            newlyUnlockedCity = unlocked ?: current.newlyUnlockedCity
-        )
-        updated = awardXp(updated, (sold * 6).coerceIn(12, 65))
-        _uiState.value = updated
-        spawnCashBurst(0.36f, 0.78f, count = sold.coerceIn(3, 8))
-        spawnPopup("+${GameFormat.coins(gain)} ($sold×1K)", 0.36f, 0.71f)
-        showBanner("بعت $sold مربعات قمح بـ ${GameFormat.coins(gain)} قروش!")
-        persistNow()
+        harvestWheat()
     }
 
     fun onWheatPlotTapped(index: Int) {
@@ -703,7 +724,7 @@ class GameViewModel(application: Application) : AndroidViewModel(application) {
         val plot = current.wheatPlots.getOrNull(index) ?: return
         when (plot.state) {
             WheatPlotState.EMPTY -> plantAllWheat()
-            WheatPlotState.READY -> harvestAndSellWheat()
+            WheatPlotState.READY -> harvestWheat()
             WheatPlotState.GROWING -> {
                 val pct = (plot.progress * 100).toInt().coerceIn(0, 99)
                 showBanner("القمح بينمو... $pct%")
@@ -714,7 +735,7 @@ class GameViewModel(application: Application) : AndroidViewModel(application) {
     fun upgradeWheatField() {
         val current = _uiState.value
         if (!current.wheatCanUpgrade) {
-            showBanner("حقل القمح وصل أقصى توسعة (12 مربع)!")
+            showBanner("حقل القمح وصل أقصى توسعة (${GameUiState.MAX_WHEAT_PLOTS} أحواض كبيرة)!")
             return
         }
         val cost = current.wheatUpgradeCost
@@ -729,8 +750,180 @@ class GameViewModel(application: Application) : AndroidViewModel(application) {
         )
         updated = awardXp(updated, 45)
         _uiState.value = updated
-        spawnPopup("حقل القمح Lv.$nextLevel (+1 مربع)", 0.36f, 0.70f)
-        showBanner("طوّرت حقل القمح! بقى ${updated.wheatSquareCount} مربعات — المربع بـ 1K!")
+        spawnPopup("قمح Lv.$nextLevel (+حوض كبير)", 0.245f, 0.78f)
+        showBanner("طوّرت حقل القمح! بقى ${updated.wheatSquareCount} أحواض كبيرة!")
+        persistNow()
+    }
+
+    fun plantAllCorn() {
+        val current = _uiState.value
+        val activeCount = current.cornSquareCount
+        var planted = 0
+        val nextPlots = current.cornPlots.map { plot ->
+            if (plot.index < activeCount && plot.state == WheatPlotState.EMPTY) {
+                planted++
+                plot.copy(state = WheatPlotState.GROWING, progress = 0.04f)
+            } else plot
+        }
+        if (planted <= 0) {
+            if (current.readyCornCount > 0) {
+                harvestCorn()
+            } else {
+                showBanner("الذرة بتنمو هسي — اصبر شوية!")
+            }
+            return
+        }
+        var updated = current.copy(cornPlots = nextPlots)
+        updated = awardXp(updated, (planted * 5).coerceIn(10, 35))
+        _uiState.value = updated
+        spawnPopup("زرعت $planted ذرة!", 0.755f, 0.82f)
+        showBanner("زرعت $planted أحواض ذرة — بيعها في سوق المحاصيل بـ 1.5K للحوض!")
+        persistNow()
+    }
+
+    fun harvestCorn() {
+        val current = _uiState.value
+        val activeCount = current.cornSquareCount
+        var harvested = 0
+        val nextPlots = current.cornPlots.map { plot ->
+            if (plot.index < activeCount && plot.state == WheatPlotState.READY) {
+                harvested++
+                plot.copy(state = WheatPlotState.EMPTY, progress = 0f)
+            } else plot
+        }
+        if (harvested <= 0) {
+            if (current.emptyCornCount > 0) plantAllCorn()
+            else showBanner("الذرة لسا بتنمو — قرّبت تقوم!")
+            return
+        }
+        var updated = current.copy(
+            cornPlots = nextPlots,
+            storedCorn = current.storedCorn + harvested
+        )
+        updated = awardXp(updated, (harvested * 6).coerceIn(12, 50))
+        _uiState.value = updated
+        spawnPopup("+$harvested ذرة للسوق", 0.755f, 0.80f)
+        showBanner("حصدت $harvested ذرة! روح سوق المحاصيل وبيعها (1.5K للحوض)!")
+        persistNow()
+    }
+
+    fun onCornPlotTapped(index: Int) {
+        val current = _uiState.value
+        if (index >= current.cornSquareCount) {
+            upgradeCornField()
+            return
+        }
+        val plot = current.cornPlots.getOrNull(index) ?: return
+        when (plot.state) {
+            WheatPlotState.EMPTY -> plantAllCorn()
+            WheatPlotState.READY -> harvestCorn()
+            WheatPlotState.GROWING -> {
+                val pct = (plot.progress * 100).toInt().coerceIn(0, 99)
+                showBanner("الذرة بتنمو... $pct%")
+            }
+        }
+    }
+
+    fun upgradeCornField() {
+        val current = _uiState.value
+        if (!current.cornCanUpgrade) {
+            showBanner("حقل الذرة وصل أقصى توسعة (${GameUiState.MAX_CORN_PLOTS} أحواض كبيرة)!")
+            return
+        }
+        val cost = current.cornUpgradeCost
+        if (current.coins < cost) {
+            showBanner("محتاج ${GameFormat.coins(cost)} لتطوير حقل الذرة")
+            return
+        }
+        val nextLevel = current.cornFieldLevel + 1
+        var updated = current.copy(
+            coins = current.coins - cost,
+            cornFieldLevel = nextLevel
+        )
+        updated = awardXp(updated, 55)
+        _uiState.value = updated
+        spawnPopup("ذرة Lv.$nextLevel (+حوض كبير)", 0.755f, 0.78f)
+        showBanner("طوّرت حقل الذرة! بقى ${updated.cornSquareCount} أحواض كبيرة!")
+        persistNow()
+    }
+
+    fun sellWheatAtCropMarket() {
+        val current = _uiState.value
+        val count = current.storedWheat
+        if (count <= 0) {
+            showBanner("ما عندك قمح جاهز للبيع — احصد القمح أول!")
+            return
+        }
+        val gain = count * GameUiState.WHEAT_PRICE_PER_SQUARE
+        val newCoins = current.coins + gain
+        val newPeak = maxOf(current.peakCoins, newCoins)
+        val unlocked = checkNewCityUnlock(current.peakCoins, newPeak)
+        var updated = current.copy(
+            coins = newCoins,
+            peakCoins = newPeak,
+            totalCoinsEarned = current.totalCoinsEarned + gain,
+            storedWheat = 0,
+            newlyUnlockedCity = unlocked ?: current.newlyUnlockedCity
+        )
+        updated = awardXp(updated, (count * 6).coerceIn(10, 60))
+        _uiState.value = updated
+        spawnCashBurst(0.50f, 0.728f, count = count.coerceIn(3, 8))
+        spawnPopup("+${GameFormat.coins(gain)} قمح", 0.50f, 0.695f)
+        showBanner("بعت $count قمح في سوق المحاصيل بـ ${GameFormat.coins(gain)}!")
+        persistNow()
+    }
+
+    fun sellCornAtCropMarket() {
+        val current = _uiState.value
+        val count = current.storedCorn
+        if (count <= 0) {
+            showBanner("ما عندك ذرة جاهزة للبيع — احصد الذرة أول!")
+            return
+        }
+        val gain = count * GameUiState.CORN_PRICE_PER_SQUARE
+        val newCoins = current.coins + gain
+        val newPeak = maxOf(current.peakCoins, newCoins)
+        val unlocked = checkNewCityUnlock(current.peakCoins, newPeak)
+        var updated = current.copy(
+            coins = newCoins,
+            peakCoins = newPeak,
+            totalCoinsEarned = current.totalCoinsEarned + gain,
+            storedCorn = 0,
+            newlyUnlockedCity = unlocked ?: current.newlyUnlockedCity
+        )
+        updated = awardXp(updated, (count * 8).coerceIn(12, 70))
+        _uiState.value = updated
+        spawnCashBurst(0.50f, 0.728f, count = count.coerceIn(3, 9))
+        spawnPopup("+${GameFormat.coins(gain)} ذرة", 0.50f, 0.695f)
+        showBanner("بعت $count ذرة في سوق المحاصيل بـ ${GameFormat.coins(gain)}!")
+        persistNow()
+    }
+
+    fun sellAllCropsAtMarket() {
+        val current = _uiState.value
+        val wCount = current.storedWheat
+        val cCount = current.storedCorn
+        if (wCount <= 0 && cCount <= 0) {
+            showBanner("ما عندك محاصيل للبيع هسي!")
+            return
+        }
+        val gain = wCount * GameUiState.WHEAT_PRICE_PER_SQUARE + cCount * GameUiState.CORN_PRICE_PER_SQUARE
+        val newCoins = current.coins + gain
+        val newPeak = maxOf(current.peakCoins, newCoins)
+        val unlocked = checkNewCityUnlock(current.peakCoins, newPeak)
+        var updated = current.copy(
+            coins = newCoins,
+            peakCoins = newPeak,
+            totalCoinsEarned = current.totalCoinsEarned + gain,
+            storedWheat = 0,
+            storedCorn = 0,
+            newlyUnlockedCity = unlocked ?: current.newlyUnlockedCity
+        )
+        updated = awardXp(updated, ((wCount + cCount) * 7).coerceIn(15, 90))
+        _uiState.value = updated
+        spawnCashBurst(0.50f, 0.728f, count = (wCount + cCount).coerceIn(4, 10))
+        spawnPopup("+${GameFormat.coins(gain)} محاصيل", 0.50f, 0.695f)
+        showBanner("بعت كل المحاصيل ($wCount قمح + $cCount ذرة) بـ ${GameFormat.coins(gain)}!")
         persistNow()
     }
 

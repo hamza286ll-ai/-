@@ -39,6 +39,10 @@ data class GameStateEntity(
     val claimedQuestsRaw: String = "",
     val wheatFieldLevel: Int = 1,
     val wheatPlotsRaw: String = "",
+    val cornFieldLevel: Int = 1,
+    val cornPlotsRaw: String = "",
+    val storedWheat: Int = 0,
+    val storedCorn: Int = 0,
     val lastSavedMs: Long = System.currentTimeMillis()
 )
 

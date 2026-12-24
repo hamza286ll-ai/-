@@ -569,9 +569,13 @@ data class GameUiState(
     val pendingFarmCash: Long = 0L,
     val pendingFarmUsd: Long = 0L,
     val pendingMeatCash: Long = 0L,
-    // Upgradeable Wheat Field (starts with 4 squares, sells 1K per square!)
+    // Big Upgradeable Wheat Field & Corn Field + Dedicated Crop Market storage
     val wheatFieldLevel: Int = 1,
     val wheatPlots: List<WheatPlot> = defaultWheatPlots(4),
+    val cornFieldLevel: Int = 1,
+    val cornPlots: List<WheatPlot> = defaultCropPlots(MAX_CORN_PLOTS),
+    val storedWheat: Int = 0,
+    val storedCorn: Int = 0,
     // Buildings, Quests, & Leading
     val buildingLevels: Map<BuildingId, Int> = emptyMap(),
     val questProgress: Map<QuestId, Int> = emptyMap(),
@@ -595,6 +599,7 @@ data class GameUiState(
     val activeShopTab: ShopTab = ShopTab.ANIMALS,
     val showQuestsDialog: Boolean = false,
     val showSettingsDialog: Boolean = false,
+    val showCropMarket: Boolean = false,
     val newlyUnlockedCity: CityId? = null
 ) {
     val farmStage: FarmStage
@@ -692,7 +697,7 @@ data class GameUiState(
     val equipmentUpgradeCost: Long
         get() = 12_000L + (equipmentLevel - 1) * 10_000L
 
-    // Wheat field starts with 4 plots (2x2) and adds +1 plot per upgrade up to 12 plots!
+    // Big Wheat field starts with 4 large plots (2x2) and expands up to 6 huge plots (3x2)!
     val wheatSquareCount: Int
         get() = (3 + wheatFieldLevel).coerceIn(4, MAX_WHEAT_PLOTS)
 
@@ -700,10 +705,10 @@ data class GameUiState(
         get() = wheatSquareCount < MAX_WHEAT_PLOTS
 
     val wheatUpgradeCost: Long
-        get() = 3_500L + (wheatFieldLevel - 1) * 2_500L
+        get() = 3_500L + (wheatFieldLevel - 1) * 3_000L
 
     val wheatGrowDurationSec: Float
-        get() = (11.0f - (wheatFieldLevel - 1) * 0.65f).coerceAtLeast(4.5f)
+        get() = (10.5f - (wheatFieldLevel - 1) * 0.7f).coerceAtLeast(4.5f)
 
     val readyWheatCount: Int
         get() = wheatPlots.take(wheatSquareCount).count { it.state == WheatPlotState.READY }
@@ -713,6 +718,34 @@ data class GameUiState(
 
     val growingWheatCount: Int
         get() = wheatPlots.take(wheatSquareCount).count { it.state == WheatPlotState.GROWING }
+
+    // Big Corn field starts with 4 large plots (2x2) and expands up to 6 huge plots (3x2)!
+    val cornSquareCount: Int
+        get() = (3 + cornFieldLevel).coerceIn(4, MAX_CORN_PLOTS)
+
+    val cornCanUpgrade: Boolean
+        get() = cornSquareCount < MAX_CORN_PLOTS
+
+    val cornUpgradeCost: Long
+        get() = 5_000L + (cornFieldLevel - 1) * 4_000L
+
+    val cornGrowDurationSec: Float
+        get() = (12.0f - (cornFieldLevel - 1) * 0.8f).coerceAtLeast(5.0f)
+
+    val readyCornCount: Int
+        get() = cornPlots.take(cornSquareCount).count { it.state == WheatPlotState.READY }
+
+    val emptyCornCount: Int
+        get() = cornPlots.take(cornSquareCount).count { it.state == WheatPlotState.EMPTY }
+
+    val growingCornCount: Int
+        get() = cornPlots.take(cornSquareCount).count { it.state == WheatPlotState.GROWING }
+
+    val totalStoredCrops: Int
+        get() = storedWheat + storedCorn
+
+    val totalStoredCropsValue: Long
+        get() = storedWheat * WHEAT_PRICE_PER_SQUARE + storedCorn * CORN_PRICE_PER_SQUARE
 
     val claimableQuestsCount: Int
         get() = QuestId.entries.count { q ->
@@ -771,24 +804,28 @@ data class GameUiState(
         const val GEM_VALUE_USD = 1_000L
         const val MEAT_CUTS_PER_ANIMAL = 10
         const val WHEAT_PRICE_PER_SQUARE = 1_000L
-        const val MAX_WHEAT_PLOTS = 12
+        const val CORN_PRICE_PER_SQUARE = 1_500L
+        const val MAX_WHEAT_PLOTS = 6
+        const val MAX_CORN_PLOTS = 6
 
-        fun defaultWheatPlots(count: Int): List<WheatPlot> =
-            List(MAX_WHEAT_PLOTS) { idx ->
-                WheatPlot(
-                    index = idx,
-                    state = if (idx < count) WheatPlotState.EMPTY else WheatPlotState.EMPTY,
-                    progress = 0f
-                )
+        fun defaultCropPlots(maxCount: Int): List<WheatPlot> =
+            List(maxCount) { idx ->
+                WheatPlot(index = idx, state = WheatPlotState.EMPTY, progress = 0f)
             }
 
-        fun encodeWheatPlots(plots: List<WheatPlot>): String =
+        fun defaultWheatPlots(count: Int): List<WheatPlot> =
+            defaultCropPlots(MAX_WHEAT_PLOTS)
+
+        fun encodeCropPlots(plots: List<WheatPlot>): String =
             plots.joinToString(",") { "${it.state.code}${(it.progress * 100).toInt().coerceIn(0, 100)}" }
 
-        fun decodeWheatPlots(raw: String): List<WheatPlot> {
-            if (raw.isBlank()) return defaultWheatPlots(MAX_WHEAT_PLOTS)
+        fun encodeWheatPlots(plots: List<WheatPlot>): String =
+            encodeCropPlots(plots)
+
+        fun decodeCropPlots(raw: String, maxCount: Int): List<WheatPlot> {
+            if (raw.isBlank()) return defaultCropPlots(maxCount)
             val parts = raw.split(",")
-            return List(MAX_WHEAT_PLOTS) { idx ->
+            return List(maxCount) { idx ->
                 val p = parts.getOrNull(idx)
                 if (p.isNullOrEmpty()) {
                     WheatPlot(idx, WheatPlotState.EMPTY, 0f)
@@ -799,6 +836,9 @@ data class GameUiState(
                 }
             }
         }
+
+        fun decodeWheatPlots(raw: String): List<WheatPlot> =
+            decodeCropPlots(raw, MAX_WHEAT_PLOTS)
 
         fun encodeMap(map: Map<String, Int>): String =
             map.entries.joinToString(",") { "${it.key}:${it.value}" }

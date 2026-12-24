@@ -15,6 +15,8 @@ import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.gestures.awaitEachGesture
+import androidx.compose.foundation.gestures.awaitFirstDown
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -22,6 +24,7 @@ import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.displayCutoutPadding
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
@@ -29,6 +32,7 @@ import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.requiredSize
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.CircleShape
@@ -77,10 +81,13 @@ import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.FilterQuality
 import androidx.compose.ui.graphics.ImageBitmap
+import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
+import androidx.compose.ui.input.pointer.PointerEventPass
+import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalHapticFeedback
@@ -100,6 +107,7 @@ import com.example.data.BuildingId
 import com.example.data.FloatingPopup
 import com.example.data.GameFormat
 import com.example.data.GameUiState
+import com.example.data.WheatPlotState
 import com.example.ui.theme.CoinGold
 import com.example.ui.theme.CoinGoldBright
 import com.example.ui.theme.EarthBrownDeep
@@ -136,12 +144,16 @@ private enum class FarmZoneType {
     MEAT_PICKUP_PAD,
     MEAT_SELL_PEN,
     MEAT_CASH_PAD,
-    LIVESTOCK_MARKET_PEN
+    LIVESTOCK_MARKET_PEN,
+    CROP_MARKET_PEN
 }
+
+private const val MAP_H_RATIO = 0.68f
 
 private data class ArtWorldAnchors(
     val width: Float,
     val height: Float,
+    val mapBottomY: Float,
     val speciesPens: Map<AnimalType, IsoQuad>,
     val speciesRoamQuads: Map<AnimalType, IsoQuad>,
     val dividerFences: List<Pair<Offset, Offset>>,
@@ -152,17 +164,23 @@ private data class ArtWorldAnchors(
     val meatSellCenter: Offset,
     val meatCashCenter: Offset,
     val livestockMarketCenter: Offset,
+    val cropMarketCenter: Offset,
+    val cropMarketPad: Offset,
     val boksiCenter: Offset,
     val meatCutZone: IsoQuad,
     val meatSellZone: IsoQuad,
     val livestockMarketZone: IsoQuad,
     val wheatFieldQuad: IsoQuad,
-    val wheatPlotQuads: List<IsoQuad>,
+    val cornFieldQuad: IsoQuad,
     val allBlockers: List<IsoQuad>
 )
 
 private fun buildArtAnchors(w: Float, h: Float): ArtWorldAnchors {
-    fun pt(x: Float, y: Float) = Offset(w * x, h * y)
+    val mapBottomY = h * MAP_H_RATIO
+    // Upper animal diorama coordinates (100% pixel-aligned to img_farm_world_iso_3d.jpg)
+    fun pt(x: Float, y: Float) = Offset(w * x, mapBottomY * y)
+    // Southern farming valley coordinates (full world height y = 0.68..1.00)
+    fun vpt(x: Float, y: Float) = Offset(w * x, h * y)
 
     // 1. Exterior diagonal 3D isometric compound blockers scanned directly from img_farm_world_iso_3d.jpg
     val topCompound = IsoQuad(pt(0.555f, 0.028f), pt(0.835f, 0.145f), pt(0.285f, 0.375f), pt(0.005f, 0.215f))
@@ -171,7 +189,7 @@ private fun buildArtAnchors(w: Float, h: Float): ArtWorldAnchors {
     val centerCompound = IsoQuad(pt(0.555f, 0.295f), pt(0.745f, 0.405f), pt(0.555f, 0.510f), pt(0.360f, 0.400f))
     val butcherSellCompound = IsoQuad(pt(0.840f, 0.410f), pt(0.990f, 0.505f), pt(0.835f, 0.642f), pt(0.610f, 0.525f))
     val marketStallBlocker = IsoQuad(pt(0.625f, 0.665f), pt(0.720f, 0.725f), pt(0.640f, 0.790f), pt(0.545f, 0.725f))
-    val boksiBlocker = IsoQuad(pt(0.840f, 0.640f), pt(0.955f, 0.695f), pt(0.875f, 0.765f), pt(0.760f, 0.708f))
+    val boksiBlocker = IsoQuad(pt(0.845f, 0.625f), pt(0.955f, 0.672f), pt(0.880f, 0.728f), pt(0.770f, 0.680f))
 
     // 2. Three matching 3D diagonal wooden divider fences splitting each double yard into its own private pen!
     val dividerCowSheep = pt(0.390f, 0.125f) to pt(0.585f, 0.242f)
@@ -200,26 +218,27 @@ private fun buildArtAnchors(w: Float, h: Float): ArtWorldAnchors {
         AnimalType.CHICKEN to IsoQuad(pt(0.768f, 0.245f), pt(0.875f, 0.285f), pt(0.798f, 0.315f), pt(0.700f, 0.278f))
     )
 
-    // 5. Upgradeable 12-square diagonal 3D Wheat Field (4 cols x 3 rows) neatly aligned inside the bottom wooden-curbed diamond lawn!
+    // 5. Southern Farming Valley: TWO MASSIVE full pen-sized fenced plowed 3D fields + central Crop Market!
     val wheatFieldQuad = IsoQuad(
-        top = pt(0.472f, 0.728f),
-        right = pt(0.692f, 0.822f),
-        bottom = pt(0.542f, 0.905f),
-        left = pt(0.335f, 0.802f)
+        top = vpt(0.245f, 0.778f),
+        right = vpt(0.460f, 0.853f),
+        bottom = vpt(0.245f, 0.928f),
+        left = vpt(0.030f, 0.853f)
     )
-    val cols = 4
-    val rows = 3
-    val padU = 0.045f
-    val padV = 0.055f
-    val stepU = (1f - padU * (cols - 1)) / cols
-    val stepV = (1f - padV * (rows - 1)) / rows
-    val plotQuads = List(cols * rows) { idx ->
-        val r = idx / cols
-        val c = idx % cols
-        val u0 = c * (stepU + padU)
-        val v0 = r * (stepV + padV)
-        wheatFieldQuad.subQuad(u0, v0, u0 + stepU, v0 + stepV)
-    }
+    val cornFieldQuad = IsoQuad(
+        top = vpt(0.755f, 0.778f),
+        right = vpt(0.970f, 0.853f),
+        bottom = vpt(0.755f, 0.928f),
+        left = vpt(0.540f, 0.853f)
+    )
+    val cropMarketCenter = vpt(0.50f, 0.728f)
+    val cropMarketPad = vpt(0.50f, 0.785f)
+    val cropMarketBlocker = IsoQuad(
+        vpt(0.468f, 0.710f),
+        vpt(0.532f, 0.710f),
+        vpt(0.532f, 0.746f),
+        vpt(0.468f, 0.746f)
+    )
 
     val blockers = listOf(
         topCompound,
@@ -228,7 +247,10 @@ private fun buildArtAnchors(w: Float, h: Float): ArtWorldAnchors {
         centerCompound,
         butcherSellCompound,
         marketStallBlocker,
-        boksiBlocker
+        boksiBlocker,
+        cropMarketBlocker,
+        wheatFieldQuad,
+        cornFieldQuad
     )
 
     val meatCutZone = IsoQuad(pt(0.70f, 0.49f), pt(0.81f, 0.54f), pt(0.73f, 0.61f), pt(0.61f, 0.54f))
@@ -238,6 +260,7 @@ private fun buildArtAnchors(w: Float, h: Float): ArtWorldAnchors {
     return ArtWorldAnchors(
         width = w,
         height = h,
+        mapBottomY = mapBottomY,
         speciesPens = speciesPens,
         speciesRoamQuads = roamQuads,
         dividerFences = listOf(dividerCowSheep, dividerGoatDuck, dividerCamelRabbit),
@@ -248,12 +271,14 @@ private fun buildArtAnchors(w: Float, h: Float): ArtWorldAnchors {
         meatSellCenter = pt(0.865f, 0.468f),
         meatCashCenter = pt(0.562f, 0.625f),
         livestockMarketCenter = pt(0.635f, 0.728f),
-        boksiCenter = pt(0.858f, 0.704f),
+        cropMarketCenter = cropMarketCenter,
+        cropMarketPad = cropMarketPad,
+        boksiCenter = pt(0.865f, 0.695f),
         meatCutZone = meatCutZone,
         meatSellZone = meatSellZone,
         livestockMarketZone = marketZone,
         wheatFieldQuad = wheatFieldQuad,
-        wheatPlotQuads = plotQuads,
+        cornFieldQuad = cornFieldQuad,
         allBlockers = blockers
     )
 }
@@ -285,6 +310,12 @@ fun ZerebaPenScene(
     onSellWheat: () -> Unit,
     onUpgradeWheat: () -> Unit,
     onWheatPlotTap: (Int) -> Unit,
+    onPlantCorn: () -> Unit,
+    onHarvestCorn: () -> Unit,
+    onUpgradeCorn: () -> Unit,
+    onCornPlotTap: (Int) -> Unit,
+    onOpenCropMarket: () -> Unit,
+    onSellAllCrops: () -> Unit,
     onWatchAd10k: () -> Unit,
     onOpenShop: () -> Unit,
     onOpenMarket: () -> Unit,
@@ -300,20 +331,22 @@ fun ZerebaPenScene(
     val currentState by rememberUpdatedState(state)
     val isFeedActive by rememberUpdatedState(state.isFeedActive)
 
-    // Spawn player comfortably in the sunny diagonal central plaza!
+    // Spawn player comfortably in the sunny diagonal central plaza of the upper farm!
     var playerNormX by remember { mutableFloatStateOf(0.475f) }
-    var playerNormY by remember { mutableFloatStateOf(0.555f) }
+    var playerNormY by remember { mutableFloatStateOf(0.56f * MAP_H_RATIO) }
     var camFocusX by remember { mutableFloatStateOf(0.475f) }
-    var camFocusY by remember { mutableFloatStateOf(0.555f) }
+    var camFocusY by remember { mutableFloatStateOf(0.56f * MAP_H_RATIO) }
     var autoTarget by remember { mutableStateOf<Offset?>(null) }
     var joystickVec by remember { mutableStateOf(Offset.Zero) }
+    var floatingJoyOrigin by remember { mutableStateOf<Offset?>(null) }
+    var floatingJoyKnob by remember { mutableStateOf(Offset.Zero) }
     var playerFacingRight by remember { mutableStateOf(true) }
     var playerMoving by remember { mutableStateOf(false) }
     var playerWalkPhase by remember { mutableFloatStateOf(0f) }
     var playerVelX by remember { mutableFloatStateOf(0f) }
     var playerVelY by remember { mutableFloatStateOf(0f) }
     var leadNormX by remember { mutableFloatStateOf(0.45f) }
-    var leadNormY by remember { mutableFloatStateOf(0.484f) }
+    var leadNormY by remember { mutableFloatStateOf(0.49f * MAP_H_RATIO) }
     var actionAnimTimer by remember { mutableFloatStateOf(0f) }
     var pendingAutoZone by remember { mutableStateOf<FarmZoneType?>(null) }
     var zoneCooldown by remember { mutableFloatStateOf(0f) }
@@ -322,17 +355,26 @@ fun ZerebaPenScene(
     val motionMap = remember(state.activeCity) { mutableStateMapOf<Long, AnimalMotionState>() }
     var motionFrame by remember { mutableIntStateOf(0) }
     var latestAnchors by remember { mutableStateOf<ArtWorldAnchors?>(null) }
+    val pxPerDpTop = with(density) { 1.dp.toPx() }.coerceAtLeast(1f)
+    val currentPxPerDp by rememberUpdatedState(pxPerDpTop)
 
-    val camZoom by animateFloatAsState(
-        targetValue = if (state.cameraZoomed) 1.18f else 1.0f,
-        animationSpec = tween(420, easing = FastOutSlowInEasing),
+    val zoomScale by animateFloatAsState(
+        targetValue = if (state.cameraZoomed) 1.24f else 1.0f,
+        animationSpec = tween(360, easing = FastOutSlowInEasing),
         label = "cam_zoom"
     )
 
-    // Silky-smooth 60 FPS loop
+    // Hoist bitmaps & scratch objects once outside the frame loop for crisp 60 FPS rendering
+    val farmWorldBitmap = ImageBitmap.imageResource(id = R.drawable.img_farm_world_iso_3d)
+    val boksiBitmap = ImageBitmap.imageResource(id = R.drawable.img_boksi_truck)
+    val wheatScratchPath = remember { Path() }
+
+    // Weighty, grounded 60 FPS loop with zero per-frame collection allocations
     LaunchedEffect(state.activeCity, state.isPaused) {
         if (state.isPaused) return@LaunchedEffect
         val rng = Random(System.currentTimeMillis())
+        val activeIds = HashSet<Long>(32)
+        val staleIds = ArrayList<Long>(8)
         var lastFrameNanos = 0L
         while (true) {
             val frameNanos = withFrameNanos { it }
@@ -344,60 +386,67 @@ fun ZerebaPenScene(
             if (zoneCooldown > 0f) zoneCooldown = (zoneCooldown - dt).coerceAtLeast(0f)
             if (actionAnimTimer > 0f) actionAnimTimer = (actionAnimTimer - dt).coerceAtLeast(0f)
 
+            val a = latestAnchors
+            val dpx = currentPxPerDp
             val jLen = hypot(joystickVec.x, joystickVec.y)
             var desiredVx = 0f
             var desiredVy = 0f
-            if (jLen > 0.06f) {
+            if (a != null && jLen > 0.06f) {
                 autoTarget = null
                 pendingAutoZone = null
-                val maxSpeed = 0.36f * jLen.coerceIn(0f, 1f)
-                desiredVx = (joystickVec.x / jLen) * maxSpeed
-                desiredVy = (joystickVec.y / jLen) * maxSpeed
-                if (abs(joystickVec.x) > 0.06f) playerFacingRight = joystickVec.x > 0f
-            } else if (autoTarget != null) {
+                // Heavy, calm, realistic walking speed (~138 dp/s uniform in all 360° directions!)
+                val targetSpeedPx = (138f * dpx) * jLen.coerceIn(0f, 1f)
+                val dirX = joystickVec.x / jLen
+                val dirY = joystickVec.y / jLen
+                desiredVx = (dirX * targetSpeedPx) / a.width
+                desiredVy = (dirY * targetSpeedPx) / a.height
+                if (abs(joystickVec.x) > 0.05f) playerFacingRight = joystickVec.x > 0f
+            } else if (a != null && autoTarget != null) {
                 val t = autoTarget!!
-                val dx = t.x - playerNormX
-                val dy = t.y - playerNormY
-                val dist = hypot(dx, dy)
-                if (dist > 0.018f) {
-                    val spd = minOf(0.40f, dist * 5.2f)
-                    desiredVx = (dx / dist) * spd
-                    desiredVy = (dy / dist) * spd
-                    if (abs(dx) > 0.006f) playerFacingRight = dx > 0f
+                val dxPx = (t.x - playerNormX) * a.width
+                val dyPx = (t.y - playerNormY) * a.height
+                val distPx = hypot(dxPx, dyPx)
+                if (distPx > 14f * dpx) {
+                    val spdPx = minOf(148f * dpx, distPx * 3.8f)
+                    desiredVx = ((dxPx / distPx) * spdPx) / a.width
+                    desiredVy = ((dyPx / distPx) * spdPx) / a.height
+                    if (abs(dxPx) > 4f) playerFacingRight = dxPx > 0f
                 } else {
                     autoTarget = null
                 }
             }
 
-            val blend = (dt * if (hypot(desiredVx, desiredVy) > 0.01f) 12f else 14f).coerceIn(0f, 1f)
+            // Grounded inertia: smooth weighty ramp-up and calm natural stop
+            val hasInput = hypot(desiredVx, desiredVy) > 0.005f
+            val blend = (dt * if (hasInput) 5.8f else 8.4f).coerceIn(0f, 1f)
             playerVelX += (desiredVx - playerVelX) * blend
             playerVelY += (desiredVy - playerVelY) * blend
 
-            val actualSpeed = hypot(playerVelX, playerVelY)
-            playerMoving = actualSpeed > 0.018f
-            playerWalkPhase += dt * if (playerMoving) 7.5f + actualSpeed * 18f else 1.8f
+            val speedPx = if (a != null) hypot(playerVelX * a.width, playerVelY * a.height) else 0f
+            playerMoving = speedPx > 12f * dpx
+            playerWalkPhase += dt * if (playerMoving) 5.2f + (speedPx / dpx) * 0.024f else 1.5f
 
-            val a = latestAnchors
             if (a != null) {
                 val nextPx = playerNormX * a.width + playerVelX * a.width * dt
                 val nextPy = playerNormY * a.height + playerVelY * a.height * dt
-                val playerRadius = (a.width * 0.026f).coerceIn(9f, 14f)
+                val playerRadius = (a.width * 0.017f).coerceIn(7f, 11f)
                 val resolved = resolveIsoQuadCollision(Offset(nextPx, nextPy), playerRadius, a.allBlockers, a.width, a.height)
                 playerNormX = resolved.x / a.width
                 playerNormY = resolved.y / a.height
 
-                camFocusX += (playerNormX - camFocusX) * (dt * 4.2f).coerceIn(0f, 1f)
-                camFocusY += (playerNormY - camFocusY) * (dt * 4.2f).coerceIn(0f, 1f)
+                val camFollow = (dt * 4.4f).coerceIn(0f, 1f)
+                camFocusX += (playerNormX - camFocusX) * camFollow
+                camFocusY += (playerNormY - camFocusY) * camFollow
 
                 val followDir = if (playerFacingRight) -1f else 1f
-                val targetLeadX = (playerNormX + followDir * 0.072f).coerceIn(0.05f, 0.95f)
+                val targetLeadX = (playerNormX + followDir * 0.068f).coerceIn(0.05f, 0.95f)
                 val targetLeadY = (playerNormY + 0.008f).coerceIn(0.08f, 0.90f)
-                val leadLerp = (dt * 6.5f).coerceIn(0f, 1f)
+                val leadLerp = (dt * 6.0f).coerceIn(0f, 1f)
                 leadNormX += (targetLeadX - leadNormX) * leadLerp
                 leadNormY += (targetLeadY - leadNormY) * leadLerp
 
                 val pPx = Offset(playerNormX * a.width, playerNormY * a.height)
-                val padHitR = (a.width * 0.10f).coerceAtLeast(32f)
+                val padHitR = (a.width * 0.10f).coerceAtLeast(34f)
 
                 if (pPx.distanceTo(a.farmCashCenter) < padHitR && currentState.pendingFarmCash > 0L) {
                     onCollectFarmCash()
@@ -421,11 +470,22 @@ fun ZerebaPenScene(
                     onCollectMeatCash()
                 }
 
-                // Auto-harvest ripe wheat when walking over or beside the diagonal 3D wheat garden!
-                if (currentState.readyWheatCount > 0 && (a.wheatFieldQuad.contains(pPx) || pPx.distanceTo(a.wheatFieldQuad.center) < padHitR * 1.1f) && zoneCooldown <= 0f) {
+                // Auto-harvest ripe wheat or corn when walking alongside any fence edge of the giant fields!
+                if (currentState.readyWheatCount > 0 && a.wheatFieldQuad.subQuad(-0.18f, -0.18f, 1.18f, 1.18f).contains(pPx) && zoneCooldown <= 0f) {
                     zoneCooldown = 0.65f
                     actionAnimTimer = 0.45f
                     onSellWheat()
+                }
+                if (currentState.readyCornCount > 0 && a.cornFieldQuad.subQuad(-0.18f, -0.18f, 1.18f, 1.18f).contains(pPx) && zoneCooldown <= 0f) {
+                    zoneCooldown = 0.65f
+                    actionAnimTimer = 0.45f
+                    onHarvestCorn()
+                }
+                // Auto-sell harvested wheat & corn right in front of the dedicated Crop Market stall!
+                if (currentState.totalStoredCrops > 0 && pPx.distanceTo(a.cropMarketPad) < padHitR * 1.15f && zoneCooldown <= 0f) {
+                    zoneCooldown = 0.7f
+                    actionAnimTimer = 0.45f
+                    onSellAllCrops()
                 }
 
                 val isLeading = currentState.leadingAnimal != null
@@ -446,6 +506,7 @@ fun ZerebaPenScene(
                     when (pz) {
                         FarmZoneType.MEAT_CUT_PEN -> if (isLeading) onDeliverLeadToButcher() else onOpenButcher()
                         FarmZoneType.LIVESTOCK_MARKET_PEN -> if (isLeading) onDeliverLeadToMarket() else onOpenMarket()
+                        FarmZoneType.CROP_MARKET_PEN -> onOpenCropMarket()
                         FarmZoneType.FARM_CASH_PAD -> onCollectFarmCash()
                         FarmZoneType.PRODUCT_STORAGE_PAD -> onCollectProducts()
                         FarmZoneType.MEAT_PICKUP_PAD -> onPickupMeat()
@@ -455,8 +516,11 @@ fun ZerebaPenScene(
                 }
 
                 // Animate each animal strictly INSIDE its own dedicated diagonal 3D pen!
-                val activeIds = currentAnimals.mapTo(HashSet()) { it.id }
-                motionMap.keys.toList().forEach { id -> if (id !in activeIds) motionMap.remove(id) }
+                activeIds.clear()
+                for (i in currentAnimals.indices) activeIds.add(currentAnimals[i].id)
+                staleIds.clear()
+                for (id in motionMap.keys) if (id !in activeIds) staleIds.add(id)
+                for (i in staleIds.indices) motionMap.remove(staleIds[i])
                 currentAnimals.forEach { animal ->
                     val roam = a.speciesRoamQuads[animal.type] ?: return@forEach
 
@@ -584,50 +648,66 @@ fun ZerebaPenScene(
         BoxWithConstraints(
             modifier = modifier
                 .clipToBounds()
-                .testTag("zereba_pen_scene")
+                .testTag("zereba_pen_scene"),
+            contentAlignment = Alignment.Center
         ) {
-            val widthPx = constraints.maxWidth.toFloat().coerceAtLeast(1f)
-            val heightPx = constraints.maxHeight.toFloat().coerceAtLeast(1f)
-            val anchors = remember(widthPx, heightPx) { buildArtAnchors(widthPx, heightPx) }
-            latestAnchors = anchors
+            val viewportW = constraints.maxWidth.toFloat().coerceAtLeast(1f)
+            val viewportH = constraints.maxHeight.toFloat().coerceAtLeast(1f)
             val pxPerDp = with(density) { 1.dp.toPx() }.coerceAtLeast(1f)
 
-            val baseScale = if (state.cameraZoomed) 1.24f else 1.07f
-            val maxPanX = widthPx * (baseScale - 1f) * 0.44f
-            val maxPanY = heightPx * (baseScale - 1f) * 0.44f
-            val camTx = ((0.5f - camFocusX) * widthPx * (baseScale - 1f)).coerceIn(-maxPanX, maxPanX)
-            val camTy = ((0.5f - camFocusY) * heightPx * (baseScale - 1f)).coerceIn(-maxPanY, maxPanY)
-            // Subtle dynamic 3D perspective camera lean smoothly tracking the player!
-            val tiltX = 4.5f + (0.5f - camFocusY) * 4.0f
-            val tiltY = (camFocusX - 0.5f) * 4.5f
+            // Preserve native 896:1200 aspect ratio in the upper 68%, adding a lush southern farming valley below!
+            val imgAspect = 896f / 1200f
+            val isLandscape = viewportW > viewportH
+            val baseCoverZoom = if (isLandscape) 1.04f else 1.12f
+            val widthPx: Float
+            val mapH: Float
+            if (viewportW / viewportH < imgAspect) {
+                mapH = viewportH * baseCoverZoom
+                widthPx = mapH * imgAspect
+            } else {
+                widthPx = viewportW * baseCoverZoom
+                mapH = widthPx / imgAspect
+            }
+            val heightPx = mapH / MAP_H_RATIO
+            val worldWDp = (widthPx / pxPerDp).dp
+            val worldHDp = (heightPx / pxPerDp).dp
+            val mapHDp = (mapH / pxPerDp).dp
+            val anchors = remember(widthPx, heightPx) { buildArtAnchors(widthPx, heightPx) }
+            latestAnchors = anchors
+
+            // Smooth hardware-accelerated camera follow with ZERO black margins and ZERO tilt blur!
+            val scaledW = widthPx * zoomScale
+            val scaledH = heightPx * zoomScale
+            val maxPanX = ((scaledW - viewportW) * 0.5f).coerceAtLeast(0f)
+            val maxPanY = ((scaledH - viewportH) * 0.5f).coerceAtLeast(0f)
+            val camTx = ((0.5f - camFocusX) * scaledW).coerceIn(-maxPanX, maxPanX)
+            val camTy = ((0.5f - camFocusY) * scaledH).coerceIn(-maxPanY, maxPanY)
 
             Box(
                 modifier = Modifier
-                    .fillMaxSize()
+                    .requiredSize(worldWDp, worldHDp)
                     .graphicsLayer {
-                        scaleX = baseScale
-                        scaleY = baseScale
+                        scaleX = zoomScale
+                        scaleY = zoomScale
                         translationX = camTx
                         translationY = camTy
-                        rotationX = tiltX
-                        rotationY = tiltY
-                        cameraDistance = 26f * density.density
                     }
             ) {
-                // 1. TRUE diagonal 45-degree 3D isometric farm diorama (matching My Mini Mart camera perspective!)
-                val farmWorldBitmap = ImageBitmap.imageResource(id = R.drawable.img_farm_world_iso_3d)
+                // 1. TRUE diagonal 45-degree 3D isometric farm diorama kept undistorted in the upper 68%!
                 Image(
                     bitmap = farmWorldBitmap,
                     contentDescription = "مزرعة Animal Farm Tycoon بمنظور ثلاثي الأبعاد",
                     contentScale = ContentScale.FillBounds,
                     filterQuality = FilterQuality.High,
-                    modifier = Modifier.fillMaxSize()
+                    modifier = Modifier
+                        .align(Alignment.TopStart)
+                        .requiredSize(worldWDp, mapHDp)
+                        .zIndex(0f)
                 )
 
                 // 1b. Decorative 3D White Sudanese Boksi Pickup Truck parked beside the Livestock Market!
-                val boksiSizeDp = 90.dp
+                val boksiSizeDp = (widthPx * 0.165f / pxPerDp).coerceIn(96f, 148f).dp
                 val boksiHalfPx = (boksiSizeDp.value * pxPerDp) / 2f
-                val boksiBitmap = ImageBitmap.imageResource(id = R.drawable.img_boksi_truck)
                 Box(
                     modifier = Modifier
                         .offset {
@@ -636,7 +716,7 @@ fun ZerebaPenScene(
                                 (anchors.boksiCenter.y - boksiHalfPx * 1.05f).roundToInt()
                             )
                         }
-                        .zIndex(12f + (anchors.boksiCenter.y / heightPx) * 10f)
+                        .zIndex(12f + (anchors.boksiCenter.y / anchors.mapBottomY) * 10f)
                         .size(boksiSizeDp)
                         .testTag("decor_boksi_truck"),
                     contentAlignment = Alignment.Center
@@ -657,23 +737,73 @@ fun ZerebaPenScene(
                     )
                 }
 
-                // 2. Matching 3D diagonal wooden divider fences, angled 3D Wheat beds, pickup rings, cash & crates!
+                // 2. Seamless southern farming valley meadow, divider fences, giant fenced 3D plowed fields & stalls!
                 Canvas(modifier = Modifier.fillMaxSize().zIndex(4f)) {
+                    // Seamless sunlit green meadow & warm sandy diagonal roads below the upper farm diorama
+                    drawFarmingValleyMeadow(
+                        mapBottomY = anchors.mapBottomY,
+                        worldW = anchors.width,
+                        worldH = anchors.height
+                    )
+
                     // Render chunky 3D wooden divider fences so EVERY ONE of the 7 species has its own private corral!
                     anchors.dividerFences.forEach { (start, end) ->
                         drawIsoWoodFenceSegment(start, end, postCount = 4)
                     }
 
-                    // Upgradeable 12-plot angled 3D isometric Wheat Field inside the bottom diamond terrace!
-                    val activeSquares = state.wheatSquareCount
-                    anchors.wheatPlotQuads.forEachIndexed { idx, quad ->
-                        drawIsoWheatPlot3D(
-                            quad = quad,
-                            plot = state.wheatPlots.getOrNull(idx),
-                            unlocked = idx < activeSquares,
-                            swayTime = ambientTime
-                        )
+                    // Aggregate Wheat Field state across active plots so Room v7 saves stay 100% intact
+                    val activeWheat = state.wheatPlots.take(state.wheatSquareCount)
+                    val wheatAggState = when {
+                        state.readyWheatCount > 0 -> WheatPlotState.READY
+                        state.growingWheatCount > 0 -> WheatPlotState.GROWING
+                        else -> WheatPlotState.EMPTY
                     }
+                    val wheatAggProg = activeWheat
+                        .filter { it.state == WheatPlotState.GROWING }
+                        .maxOfOrNull { it.progress } ?: 0f
+
+                    // Aggregate Corn Field state across active plots
+                    val activeCorn = state.cornPlots.take(state.cornSquareCount)
+                    val cornAggState = when {
+                        state.readyCornCount > 0 -> WheatPlotState.READY
+                        state.growingCornCount > 0 -> WheatPlotState.GROWING
+                        else -> WheatPlotState.EMPTY
+                    }
+                    val cornAggProg = activeCorn
+                        .filter { it.state == WheatPlotState.GROWING }
+                        .maxOfOrNull { it.progress } ?: 0f
+
+                    // GIANT Pen-Sized 3D Fenced Plowed Wheat Field (left side of the valley!)
+                    drawGiantFencedCropField3D(
+                        quad = anchors.wheatFieldQuad,
+                        isCorn = false,
+                        state = wheatAggState,
+                        progress = wheatAggProg,
+                        swayTime = ambientTime,
+                        level = state.wheatFieldLevel,
+                        scratchPath = wheatScratchPath
+                    )
+
+                    // GIANT Pen-Sized 3D Fenced Plowed Corn Field (right side of the valley!)
+                    drawGiantFencedCropField3D(
+                        quad = anchors.cornFieldQuad,
+                        isCorn = true,
+                        state = cornAggState,
+                        progress = cornAggProg,
+                        swayTime = ambientTime,
+                        level = state.cornFieldLevel,
+                        scratchPath = wheatScratchPath
+                    )
+
+                    // Dedicated 3D Crop Market Stall (سوق المحاصيل) at the sunny crossroads between BOTH giant fields!
+                    val stallScale = (anchors.width / 760f).coerceIn(1.05f, 1.75f)
+                    drawIsoCropMarketStall3D(
+                        center = anchors.cropMarketCenter,
+                        scale = stallScale,
+                        hasCropsToSell = state.totalStoredCrops > 0,
+                        pulse = padPulse,
+                        scratchPath = wheatScratchPath
+                    )
 
                     // Pulsing pickup rings & glowing stacks
                     if (state.pendingFarmCash > 0L) {
@@ -682,21 +812,21 @@ fun ZerebaPenScene(
                     if (state.totalStoredProducts > 0) {
                         drawCircle(Color(0xAA7CE8FF), (anchors.width * 0.068f) * padPulse, anchors.productPadCenter, style = Stroke(2.6f))
                     }
-                    drawGlowingCashBundle(anchors.farmCashCenter, 26f, 18f, state.pendingFarmCash)
-                    drawGlowingProductCrates(anchors.productPadCenter, 26f, 18f, state.storedMilk, state.storedEggs, state.storedWool, state.storedFur)
-                    drawGlowingMeatStack(anchors.meatPickupCenter, 20f, 14f, state.totalMeatCount)
-                    drawGlowingCashBundle(anchors.meatCashCenter, 20f, 14f, state.pendingMeatCash)
+                    drawGlowingCashBundle(anchors.farmCashCenter, 28f, 20f, state.pendingFarmCash)
+                    drawGlowingProductCrates(anchors.productPadCenter, 28f, 20f, state.storedMilk, state.storedEggs, state.storedWool, state.storedFur)
+                    drawGlowingMeatStack(anchors.meatPickupCenter, 22f, 15f, state.totalMeatCount)
+                    drawGlowingCashBundle(anchors.meatCashCenter, 22f, 15f, state.pendingMeatCash)
 
                     // Tiny waiting customers standing beside the orange Sales Counter & Livestock Market
                     drawGlossyCustomer(Offset(anchors.meatSellCenter.x - 18f, anchors.meatSellCenter.y + 44f), Color(0xFF56B0FF), Color(0xFF1F74CF), customerBob)
                     drawGlossyCustomer(Offset(anchors.livestockMarketCenter.x - 42f, anchors.livestockMarketCenter.y + 22f), Color(0xFFFF8854), Color(0xFFD94C1A), -customerBob * 0.7f)
 
-                    // Sunlit sparkles
-                    for (i in 0..6) {
-                        val sx = ((ambientTime * (12f + i * 2.2f) + i * 97f) % (size.width + 24f)) - 12f
-                        val sy = ((i * 89f + sin(ambientTime * 1.1f + i) * 18f) % size.height)
+                    // Lightweight sunlit sparkles
+                    for (i in 0..4) {
+                        val sx = ((ambientTime * (12f + i * 2.4f) + i * 119f) % (size.width + 24f)) - 12f
+                        val sy = ((i * 115f + sin(ambientTime * 1.1f + i) * 18f) % size.height)
                         val alpha = (0.28f + 0.22f * sin(ambientTime * 2.1f + i)).coerceIn(0.1f, 0.5f)
-                        drawCircle(Color.White.copy(alpha = alpha), radius = 2.0f + (i % 2) * 1.1f, center = Offset(sx, sy))
+                        drawCircle(Color.White.copy(alpha = alpha), radius = 2.0f + (i % 2) * 1.0f, center = Offset(sx, sy))
                     }
 
                     if (playerMoving) {
@@ -717,25 +847,41 @@ fun ZerebaPenScene(
                     }
                 }
 
-                // 3. Clickable invisible hit targets centered on every diagonal 3D Wheat plot
-                anchors.wheatPlotQuads.forEachIndexed { idx, quad ->
-                    val c = quad.center
-                    val hitPx = (widthPx * 0.092f).coerceAtLeast(32f)
-                    Box(
-                        modifier = Modifier
-                            .offset { IntOffset((c.x - hitPx / 2f).roundToInt(), (c.y - hitPx / 2f).roundToInt()) }
-                            .size((hitPx / pxPerDp).dp)
-                            .zIndex(7f)
-                            .clickable(
-                                interactionSource = remember { MutableInteractionSource() },
-                                indication = null
-                            ) {
-                                haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
-                                onWheatPlotTap(idx)
-                            }
-                            .testTag("wheat_plot_$idx")
-                    )
-                }
+                // 3a. ONE giant clickable hit target covering the full pen-sized 3D Wheat Field
+                val wheatC = anchors.wheatFieldQuad.center
+                val fieldHitW = (widthPx * 0.34f).coerceAtLeast(110f)
+                val fieldHitH = (heightPx * 0.12f).coerceAtLeast(72f)
+                Box(
+                    modifier = Modifier
+                        .offset { IntOffset((wheatC.x - fieldHitW / 2f).roundToInt(), (wheatC.y - fieldHitH / 2f).roundToInt()) }
+                        .size((fieldHitW / pxPerDp).dp, (fieldHitH / pxPerDp).dp)
+                        .zIndex(7f)
+                        .clickable(
+                            interactionSource = remember { MutableInteractionSource() },
+                            indication = null
+                        ) {
+                            haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                            onWheatPlotTap(0)
+                        }
+                        .testTag("wheat_plot_0")
+                )
+
+                // 3b. ONE giant clickable hit target covering the full pen-sized 3D Corn Field
+                val cornC = anchors.cornFieldQuad.center
+                Box(
+                    modifier = Modifier
+                        .offset { IntOffset((cornC.x - fieldHitW / 2f).roundToInt(), (cornC.y - fieldHitH / 2f).roundToInt()) }
+                        .size((fieldHitW / pxPerDp).dp, (fieldHitH / pxPerDp).dp)
+                        .zIndex(7f)
+                        .clickable(
+                            interactionSource = remember { MutableInteractionSource() },
+                            indication = null
+                        ) {
+                            haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                            onCornPlotTap(0)
+                        }
+                        .testTag("corn_plot_0")
+                )
 
                 // 4. Crisp Pen Nameplates cleanly anchored over each of the 7 diagonal 3D pens!
                 anchors.speciesPens.forEach { (species, quad) ->
@@ -772,15 +918,17 @@ fun ZerebaPenScene(
                 WorldLabelBadge(Offset(anchors.livestockMarketCenter.x, anchors.livestockMarketCenter.y - 30f), pxPerDp, "سوق المواشي", Color(0xE81E6E2B), "btn_open_market") {
                     if (state.leadingAnimal != null) onDeliverLeadToMarket() else onOpenMarket()
                 }
+                val cropLabel = if (state.totalStoredCrops > 0) "سوق المحاصيل (${state.totalStoredCrops})" else "سوق المحاصيل"
+                WorldLabelBadge(Offset(anchors.cropMarketCenter.x, anchors.cropMarketCenter.y - 46f * (widthPx / 760f).coerceIn(1.05f, 1.75f)), pxPerDp, cropLabel, if (state.totalStoredCrops > 0) Color(0xFFE68A00) else Color(0xE81F7A38), "btn_open_crop_market", onOpenCropMarket)
 
-                // Wheat Field compact header bar right above the bottom diamond garden lawn
+                // Giant Wheat Field compact header bar cleanly centered above its top fence corner
                 CompositionLocalProvider(LocalLayoutDirection provides LayoutDirection.Rtl) {
                     Row(
                         modifier = Modifier
                             .offset {
                                 IntOffset(
-                                    (anchors.wheatFieldQuad.left.x - 4f * pxPerDp).roundToInt(),
-                                    (anchors.wheatFieldQuad.top.y - 20f * pxPerDp).roundToInt()
+                                    (anchors.wheatFieldQuad.top.x - 62f * pxPerDp).roundToInt(),
+                                    (anchors.wheatFieldQuad.top.y - 26f * pxPerDp).roundToInt()
                                 )
                             }
                             .zIndex(26f),
@@ -793,8 +941,8 @@ fun ZerebaPenScene(
                             border = androidx.compose.foundation.BorderStroke(1.2.dp, CoinGoldBright)
                         ) {
                             Text(
-                                text = "قمح ${state.wheatSquareCount}□ • 1K/مربع",
-                                fontSize = 9.sp,
+                                text = "حقل القمح Lv.${state.wheatFieldLevel} • 1K",
+                                fontSize = 9.5.sp,
                                 fontWeight = FontWeight.ExtraBold,
                                 color = CoinGoldBright,
                                 modifier = Modifier.padding(horizontal = 7.dp, vertical = 2.5.dp)
@@ -822,11 +970,62 @@ fun ZerebaPenScene(
                     }
                 }
 
+                // Giant Corn Field compact header bar cleanly centered above its top fence corner
+                CompositionLocalProvider(LocalLayoutDirection provides LayoutDirection.Rtl) {
+                    Row(
+                        modifier = Modifier
+                            .offset {
+                                IntOffset(
+                                    (anchors.cornFieldQuad.top.x - 62f * pxPerDp).roundToInt(),
+                                    (anchors.cornFieldQuad.top.y - 26f * pxPerDp).roundToInt()
+                                )
+                            }
+                            .zIndex(26f),
+                        horizontalArrangement = Arrangement.spacedBy(4.dp),
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Surface(
+                            shape = RoundedCornerShape(50),
+                            color = Color(0xEA1B5E20),
+                            border = androidx.compose.foundation.BorderStroke(1.2.dp, CoinGoldBright)
+                        ) {
+                            Text(
+                                text = "حقل الذرة Lv.${state.cornFieldLevel} • 1.5K",
+                                fontSize = 9.5.sp,
+                                fontWeight = FontWeight.ExtraBold,
+                                color = CoinGoldBright,
+                                modifier = Modifier.padding(horizontal = 7.dp, vertical = 2.5.dp)
+                            )
+                        }
+                        if (state.cornCanUpgrade) {
+                            Surface(
+                                modifier = Modifier
+                                    .clip(RoundedCornerShape(50))
+                                    .clickable {
+                                        haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                                        onUpgradeCorn()
+                                    }
+                                    .testTag("btn_upgrade_corn_inline"),
+                                shape = RoundedCornerShape(50),
+                                color = if (state.coins >= state.cornUpgradeCost) PalmGreen else Color(0xD91A3B1E),
+                                border = androidx.compose.foundation.BorderStroke(1.1.dp, CoinGoldBright)
+                            ) {
+                                Row(modifier = Modifier.padding(horizontal = 6.dp, vertical = 2.5.dp), verticalAlignment = Alignment.CenterVertically) {
+                                    Icon(Icons.Rounded.Add, "تطوير الذرة", tint = CoinGoldBright, modifier = Modifier.size(11.dp))
+                                    Text(GameFormat.coins(state.cornUpgradeCost), fontSize = 8.5.sp, fontWeight = FontWeight.ExtraBold, color = Color.White)
+                                }
+                            }
+                        }
+                    }
+                }
+
                 // 5. Render each animal cleanly INSIDE its own dedicated pen!
                 val leadingId = state.leadingAnimalId
-                val penAnimals = animalsInCity.filter { it.id != leadingId }
+                val penAnimals = remember(animalsInCity, leadingId) {
+                    animalsInCity.filter { it.id != leadingId }
+                }
                 val tickRead = motionFrame
-                val sortedAnimals = remember(penAnimals, tickRead / 3) {
+                val sortedAnimals = remember(penAnimals, tickRead / 6) {
                     penAnimals.sortedBy { motionMap[it.id]?.y ?: it.normY }
                 }
 
@@ -836,19 +1035,20 @@ fun ZerebaPenScene(
                     val ms = motionMap[animal.id]
                     val ax = (ms?.x ?: ((roam.center.x) / widthPx)) * widthPx
                     val ay = (ms?.y ?: ((roam.center.y) / heightPx)) * heightPx
-                    // True 3D perspective depth scaling: farther animals up the hill are smaller, closer ones larger!
-                    val depthScale = (0.78f + (ay / heightPx) * 0.42f).coerceIn(0.76f, 1.18f)
+                    // True 3D perspective depth scaling normalized against the upper diorama height
+                    val animalMapNormY = (ay / anchors.mapBottomY).coerceIn(0f, 1.05f)
+                    val depthScale = (0.82f + animalMapNormY * 0.36f).coerceIn(0.80f, 1.18f)
                     val baseDp = when {
-                        animal.type == AnimalType.COW || animal.type == AnimalType.SHEEP -> 40f
-                        else -> 34f
+                        animal.type == AnimalType.COW || animal.type == AnimalType.SHEEP -> (widthPx * 0.068f / pxPerDp).coerceIn(42f, 56f)
+                        else -> (widthPx * 0.058f / pxPerDp).coerceIn(36f, 48f)
                     }
-                    val scaledDp = ((baseDp / (1f + countInPen * 0.08f)) * animal.type.scaleFactor * depthScale).coerceIn(22f, 48f).dp
+                    val scaledDp = ((baseDp / (1f + countInPen * 0.08f)) * animal.type.scaleFactor * depthScale).coerceIn(24f, 64f).dp
                     val halfPx = (scaledDp.value * pxPerDp) / 2f
 
                     Box(
                         modifier = Modifier
                             .offset { IntOffset((ax - halfPx).roundToInt(), (ay - halfPx * 1.25f).roundToInt()) }
-                            .zIndex(8f + (ay / heightPx) * 8f)
+                            .zIndex(8f + animalMapNormY * 8f)
                             .size(scaledDp)
                             .clickable(
                                 interactionSource = remember { MutableInteractionSource() },
@@ -887,11 +1087,13 @@ fun ZerebaPenScene(
                 }
 
                 // 6. Player character with real 3D perspective depth scaling + optional rope-led animal!
-                val playerDepthScale = (0.82f + playerNormY * 0.36f).coerceIn(0.80f, 1.18f)
-                val playerSizeDp = (46f * playerDepthScale).dp
-                val playerHalfPx = (playerSizeDp.value * pxPerDp) / 2f
                 val playerX = playerNormX * widthPx
                 val playerY = playerNormY * heightPx
+                val playerMapNormY = (playerY / anchors.mapBottomY).coerceIn(0f, 1.08f)
+                val playerDepthScale = (0.85f + playerMapNormY * 0.32f).coerceIn(0.84f, 1.20f)
+                val playerBaseDp = (widthPx * 0.078f / pxPerDp).coerceIn(48f, 64f)
+                val playerSizeDp = (playerBaseDp * playerDepthScale).dp
+                val playerHalfPx = (playerSizeDp.value * pxPerDp) / 2f
                 val ledAnimal = state.leadingAnimal
 
                 if (ledAnimal != null) {
@@ -899,13 +1101,13 @@ fun ZerebaPenScene(
                     val leadY = (leadNormY * heightPx).coerceIn(30f, heightPx - 22f)
                     val leadDp = (38f * ledAnimal.type.scaleFactor).coerceIn(30f, 48f).dp
                     val leadHalfPx = (leadDp.value * pxPerDp) / 2f
-                    Canvas(modifier = Modifier.fillMaxSize().zIndex(12.5f + playerNormY * 12f)) {
+                    Canvas(modifier = Modifier.fillMaxSize().zIndex(12.5f + playerMapNormY * 12f)) {
                         drawLine(Color(0xFF8A5423), Offset(playerX, playerY - 14f * pxPerDp), Offset(leadX, leadY - 14f * pxPerDp), 3.0f, cap = StrokeCap.Round)
                     }
                     Box(
                         modifier = Modifier
                             .offset { IntOffset((leadX - leadHalfPx).roundToInt(), (leadY - leadHalfPx * 1.3f).roundToInt()) }
-                            .zIndex(12.8f + playerNormY * 12f)
+                            .zIndex(12.8f + playerMapNormY * 12f)
                             .size(leadDp)
                             .testTag("led_animal")
                     ) {
@@ -931,7 +1133,7 @@ fun ZerebaPenScene(
                     sizeDp = playerSizeDp,
                     modifier = Modifier
                         .offset { IntOffset((playerX - playerHalfPx).roundToInt(), (playerY - playerHalfPx * 1.45f).roundToInt()) }
-                        .zIndex(13f + playerNormY * 12f)
+                        .zIndex(13f + playerMapNormY * 12f)
                         .testTag("player_character")
                 )
 
@@ -940,7 +1142,71 @@ fun ZerebaPenScene(
                 }
             }
 
-            // SCREEN-FIXED OVERLAY HUD (Joystick Left | Wheat Plant/Sell + Context Center | Shop Right)
+            // HIDDEN DYNAMIC FLOATING JOYSTICK LAYER (appears wherever player presses on the farm!)
+            val joySizeDp = 104.dp
+            val joyHalfPx = (joySizeDp.value * pxPerDp) / 2f
+            val joyMaxRadius = joySizeDp.value * pxPerDp * 0.34f
+            Box(
+                modifier = Modifier
+                    .fillMaxSize()
+                    .zIndex(30f)
+                    .testTag("floating_joystick_layer")
+                    .pointerInput(pxPerDp) {
+                        val slopPx = viewConfiguration.touchSlop.coerceAtMost(9f * pxPerDp)
+                        awaitEachGesture {
+                            val down = awaitFirstDown(requireUnconsumed = true, pass = PointerEventPass.Main)
+                            val origin = down.position
+                            val pointerId = down.id
+                            var dragging = false
+                            floatingJoyOrigin = origin
+                            floatingJoyKnob = Offset.Zero
+
+                            while (true) {
+                                val event = awaitPointerEvent(pass = PointerEventPass.Main)
+                                val change = event.changes.firstOrNull { it.id == pointerId } ?: break
+                                if (!change.pressed) {
+                                    if (dragging) change.consume()
+                                    break
+                                }
+                                val rel = change.position - origin
+                                val dist = hypot(rel.x, rel.y)
+                                if (!dragging && dist > slopPx) {
+                                    dragging = true
+                                }
+                                if (dragging) {
+                                    change.consume()
+                                    val clamped = if (dist > joyMaxRadius) {
+                                        Offset(rel.x / dist * joyMaxRadius, rel.y / dist * joyMaxRadius)
+                                    } else rel
+                                    floatingJoyKnob = clamped
+                                    joystickVec = Offset(clamped.x / joyMaxRadius, clamped.y / joyMaxRadius)
+                                }
+                            }
+                            floatingJoyOrigin = null
+                            floatingJoyKnob = Offset.Zero
+                            joystickVec = Offset.Zero
+                        }
+                    }
+            )
+
+            // Draw floating joystick strictly where the user pressed (completely hidden when idle!)
+            floatingJoyOrigin?.let { origin ->
+                FloatingJoystickOverlay(
+                    knobOffset = floatingJoyKnob,
+                    sizeDp = joySizeDp,
+                    modifier = Modifier
+                        .align(Alignment.TopStart)
+                        .offset {
+                            IntOffset(
+                                (origin.x - joyHalfPx).roundToInt(),
+                                (origin.y - joyHalfPx).roundToInt()
+                            )
+                        }
+                        .zIndex(32f)
+                )
+            }
+
+            // SCREEN-FIXED OVERLAY HUD (safe from landscape cutouts & navigation bars!)
             val ledAnimal = state.leadingAnimal
 
             // Top-left online-only Watch Ad & Win 10,000 button
@@ -949,6 +1215,7 @@ fun ZerebaPenScene(
                     Surface(
                         modifier = Modifier
                             .align(Alignment.TopStart)
+                            .displayCutoutPadding()
                             .padding(top = 6.dp, start = 10.dp)
                             .heightIn(min = 48.dp)
                             .zIndex(34f)
@@ -992,6 +1259,7 @@ fun ZerebaPenScene(
                     Surface(
                         modifier = Modifier
                             .align(Alignment.TopEnd)
+                            .displayCutoutPadding()
                             .padding(top = 6.dp, end = 10.dp)
                             .heightIn(min = 48.dp)
                             .zIndex(34f)
@@ -1014,55 +1282,94 @@ fun ZerebaPenScene(
                 }
             }
 
-            // Bottom Control Row (safe from system navigation bars & completely clear of the Wheat Field!)
-            Row(
+            // Bottom Control Bar (no fixed joystick — touch anywhere on the farm to steer!)
+            Box(
                 modifier = Modifier
                     .align(Alignment.BottomCenter)
                     .fillMaxWidth()
                     .navigationBarsPadding()
-                    .padding(horizontal = 10.dp, vertical = 6.dp)
-                    .zIndex(36f),
-                horizontalArrangement = Arrangement.SpaceBetween,
-                verticalAlignment = Alignment.Bottom
+                    .displayCutoutPadding()
+                    .padding(horizontal = 12.dp, vertical = 6.dp)
+                    .zIndex(36f)
             ) {
-                VirtualJoystick(
-                    onDirectionChanged = { vec -> joystickVec = vec },
-                    sizeDp = 82.dp
-                )
+                Box(modifier = Modifier.align(Alignment.BottomCenter)) {
 
                 CompositionLocalProvider(LocalLayoutDirection provides LayoutDirection.Rtl) {
                     Column(
                         horizontalAlignment = Alignment.CenterHorizontally,
                         verticalArrangement = Arrangement.spacedBy(5.dp)
                     ) {
-                        // Direct Wheat Field Button: زراعة / بيع القمح (1K per square!)
+                        // Direct Crop Field Buttons: Wheat, Corn, and dedicated Crop Market!
                         if (ledAnimal == null) {
-                            when {
-                                state.readyWheatCount > 0 -> {
-                                    InteractPillButton(
-                                        label = "بيع القمح (${GameFormat.coins(state.readyWheatCount * 1_000L)})",
-                                        icon = Icons.Rounded.Agriculture,
-                                        bg = CoinGold,
-                                        fg = EarthBrownDeep,
-                                        tag = "btn_sell_wheat",
-                                        onClick = {
-                                            actionAnimTimer = 0.5f
-                                            haptic.performHapticFeedback(HapticFeedbackType.LongPress)
-                                            onSellWheat()
-                                        }
-                                    )
+                            Row(
+                                horizontalArrangement = Arrangement.spacedBy(5.dp),
+                                verticalAlignment = Alignment.CenterVertically
+                            ) {
+                                when {
+                                    state.readyWheatCount > 0 -> {
+                                        InteractPillButton(
+                                            label = "حصاد قمح (${state.readyWheatCount})",
+                                            icon = Icons.Rounded.Agriculture,
+                                            bg = CoinGold,
+                                            fg = EarthBrownDeep,
+                                            tag = "btn_sell_wheat",
+                                            onClick = {
+                                                actionAnimTimer = 0.5f
+                                                haptic.performHapticFeedback(HapticFeedbackType.LongPress)
+                                                onSellWheat()
+                                            }
+                                        )
+                                    }
+                                    state.emptyWheatCount > 0 -> {
+                                        InteractPillButton(
+                                            label = "قمح (${state.emptyWheatCount})",
+                                            icon = Icons.Rounded.Agriculture,
+                                            bg = Color(0xFFD97706),
+                                            tag = "btn_plant_wheat",
+                                            onClick = {
+                                                actionAnimTimer = 0.5f
+                                                haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                                                onPlantWheat()
+                                            }
+                                        )
+                                    }
                                 }
-                                state.emptyWheatCount > 0 -> {
+                                when {
+                                    state.readyCornCount > 0 -> {
+                                        InteractPillButton(
+                                            label = "حصاد ذرة (${state.readyCornCount})",
+                                            icon = Icons.Rounded.Grass,
+                                            bg = CoinGoldBright,
+                                            fg = EarthBrownDeep,
+                                            tag = "btn_harvest_corn",
+                                            onClick = {
+                                                actionAnimTimer = 0.5f
+                                                haptic.performHapticFeedback(HapticFeedbackType.LongPress)
+                                                onHarvestCorn()
+                                            }
+                                        )
+                                    }
+                                    state.emptyCornCount > 0 -> {
+                                        InteractPillButton(
+                                            label = "ذرة (${state.emptyCornCount})",
+                                            icon = Icons.Rounded.Grass,
+                                            bg = Color(0xFF2E7D32),
+                                            tag = "btn_plant_corn",
+                                            onClick = {
+                                                actionAnimTimer = 0.5f
+                                                haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                                                onPlantCorn()
+                                            }
+                                        )
+                                    }
+                                }
+                                if (state.totalStoredCrops > 0) {
                                     InteractPillButton(
-                                        label = "زراعة (${state.emptyWheatCount})",
-                                        icon = Icons.Rounded.Agriculture,
-                                        bg = Color(0xFFD97706),
-                                        tag = "btn_plant_wheat",
-                                        onClick = {
-                                            actionAnimTimer = 0.5f
-                                            haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
-                                            onPlantWheat()
-                                        }
+                                        label = "سوق المحاصيل (${state.totalStoredCrops})",
+                                        icon = Icons.Rounded.Storefront,
+                                        bg = Color(0xFF1F7A38),
+                                        tag = "btn_ctx_crop_market",
+                                        onClick = onOpenCropMarket
                                     )
                                 }
                             }
@@ -1130,11 +1437,13 @@ fun ZerebaPenScene(
                         }
                     }
                 }
+                }
 
                 // RIGHT: Glossy Shop Button
                 CompositionLocalProvider(LocalLayoutDirection provides LayoutDirection.Rtl) {
                     Surface(
                         modifier = Modifier
+                            .align(Alignment.BottomEnd)
                             .size(64.dp)
                             .clip(RoundedCornerShape(18.dp))
                             .clickable {

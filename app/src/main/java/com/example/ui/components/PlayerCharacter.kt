@@ -1,7 +1,8 @@
 package com.example.ui.components
 
 import androidx.compose.foundation.Canvas
-import androidx.compose.foundation.gestures.detectDragGestures
+import androidx.compose.foundation.gestures.awaitEachGesture
+import androidx.compose.foundation.gestures.awaitFirstDown
 import androidx.compose.foundation.layout.size
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
@@ -451,33 +452,44 @@ fun VirtualJoystick(
     modifier: Modifier = Modifier
 ) {
     var knobOffset by remember { mutableStateOf(Offset.Zero) }
+    val arrowPath = remember { Path() }
 
     Canvas(
         modifier = modifier
             .size(sizeDp)
             .testTag("virtual_joystick")
             .pointerInput(Unit) {
-                detectDragGestures(
-                    onDragEnd = {
-                        knobOffset = Offset.Zero
-                        onDirectionChanged(Offset.Zero)
-                    },
-                    onDragCancel = {
-                        knobOffset = Offset.Zero
-                        onDirectionChanged(Offset.Zero)
-                    },
-                    onDrag = { change, dragAmount ->
-                        change.consume()
-                        val maxRadius = (size.width * 0.30f).coerceAtLeast(1f)
-                        val candidate = knobOffset + dragAmount
-                        val dist = hypot(candidate.x, candidate.y)
+                awaitEachGesture {
+                    val down = awaitFirstDown(requireUnconsumed = false)
+                    val center = Offset(size.width / 2f, size.height / 2f)
+                    val maxRadius = (size.width * 0.31f).coerceAtLeast(1f)
+
+                    fun updateThumb(pos: Offset) {
+                        val rel = pos - center
+                        val dist = hypot(rel.x, rel.y)
                         val clamped = if (dist > maxRadius) {
-                            Offset(candidate.x / dist * maxRadius, candidate.y / dist * maxRadius)
-                        } else candidate
+                            Offset(rel.x / dist * maxRadius, rel.y / dist * maxRadius)
+                        } else rel
                         knobOffset = clamped
                         onDirectionChanged(Offset(clamped.x / maxRadius, clamped.y / maxRadius))
                     }
-                )
+
+                    down.consume()
+                    updateThumb(down.position)
+                    val pointerId = down.id
+                    while (true) {
+                        val event = awaitPointerEvent()
+                        val change = event.changes.firstOrNull { it.id == pointerId } ?: break
+                        if (!change.pressed) {
+                            change.consume()
+                            break
+                        }
+                        change.consume()
+                        updateThumb(change.position)
+                    }
+                    knobOffset = Offset.Zero
+                    onDirectionChanged(Offset.Zero)
+                }
             }
     ) {
         val center = Offset(size.width / 2f, size.height / 2f)
@@ -488,38 +500,46 @@ fun VirtualJoystick(
         drawCircle(Color(0x38FFFFFF), outerR, center)
         drawCircle(Color(0xCCFFFFFF), outerR, center, style = Stroke(width = 2.2f))
 
-        // 4 subtle directional arrow triangles (▲ ▼ ◄ ►)
+        // 4 subtle directional arrow triangles (▲ ▼ ◄ ►) using one reused Path
         val arrowDist = outerR * 0.72f
         val arrowSz = size.width * 0.055f
         val arrowColor = Color(0xBBFFFFFF)
         // Up
-        drawPath(Path().apply {
+        arrowPath.apply {
+            reset()
             moveTo(center.x, center.y - arrowDist - arrowSz)
             lineTo(center.x - arrowSz * 0.85f, center.y - arrowDist + arrowSz * 0.45f)
             lineTo(center.x + arrowSz * 0.85f, center.y - arrowDist + arrowSz * 0.45f)
             close()
-        }, arrowColor)
+        }
+        drawPath(arrowPath, arrowColor)
         // Down
-        drawPath(Path().apply {
+        arrowPath.apply {
+            reset()
             moveTo(center.x, center.y + arrowDist + arrowSz)
             lineTo(center.x - arrowSz * 0.85f, center.y + arrowDist - arrowSz * 0.45f)
             lineTo(center.x + arrowSz * 0.85f, center.y + arrowDist - arrowSz * 0.45f)
             close()
-        }, arrowColor)
+        }
+        drawPath(arrowPath, arrowColor)
         // Left
-        drawPath(Path().apply {
+        arrowPath.apply {
+            reset()
             moveTo(center.x - arrowDist - arrowSz, center.y)
             lineTo(center.x - arrowDist + arrowSz * 0.45f, center.y - arrowSz * 0.85f)
             lineTo(center.x - arrowDist + arrowSz * 0.45f, center.y + arrowSz * 0.85f)
             close()
-        }, arrowColor)
+        }
+        drawPath(arrowPath, arrowColor)
         // Right
-        drawPath(Path().apply {
+        arrowPath.apply {
+            reset()
             moveTo(center.x + arrowDist + arrowSz, center.y)
             lineTo(center.x + arrowDist - arrowSz * 0.45f, center.y - arrowSz * 0.85f)
             lineTo(center.x + arrowDist - arrowSz * 0.45f, center.y + arrowSz * 0.85f)
             close()
-        }, arrowColor)
+        }
+        drawPath(arrowPath, arrowColor)
 
         // Crisp soft-white center thumb knob
         val knobCenter = center + knobOffset
@@ -528,3 +548,72 @@ fun VirtualJoystick(
         drawCircle(Color(0xFFFFFFFF), knobR, knobCenter, style = Stroke(width = 1.6f))
     }
 }
+
+/**
+ * Pure visual floating joystick drawn right under the player's finger when pressing
+ * anywhere on the farm scene. Does not consume touch events itself.
+ */
+@Composable
+fun FloatingJoystickOverlay(
+    knobOffset: Offset,
+    sizeDp: Dp = 104.dp,
+    modifier: Modifier = Modifier
+) {
+    val arrowPath = remember { Path() }
+    Canvas(
+        modifier = modifier
+            .size(sizeDp)
+            .testTag("virtual_joystick")
+    ) {
+        val center = Offset(size.width / 2f, size.height / 2f)
+        val outerR = size.width * 0.46f
+        val knobR = size.width * 0.19f
+
+        // Soft glowing frosted ring so it looks clear on grass, sand, or wood
+        drawCircle(Color(0x2E000000), outerR + 3f, Offset(center.x, center.y + 3f))
+        drawCircle(Color(0x45FFFFFF), outerR, center)
+        drawCircle(Color(0xDDFFFFFF), outerR, center, style = Stroke(width = 2.4f))
+
+        val arrowDist = outerR * 0.72f
+        val arrowSz = size.width * 0.055f
+        val arrowColor = Color(0xCCFFFFFF)
+        arrowPath.apply {
+            reset()
+            moveTo(center.x, center.y - arrowDist - arrowSz)
+            lineTo(center.x - arrowSz * 0.85f, center.y - arrowDist + arrowSz * 0.45f)
+            lineTo(center.x + arrowSz * 0.85f, center.y - arrowDist + arrowSz * 0.45f)
+            close()
+        }
+        drawPath(arrowPath, arrowColor)
+        arrowPath.apply {
+            reset()
+            moveTo(center.x, center.y + arrowDist + arrowSz)
+            lineTo(center.x - arrowSz * 0.85f, center.y + arrowDist - arrowSz * 0.45f)
+            lineTo(center.x + arrowSz * 0.85f, center.y + arrowDist - arrowSz * 0.45f)
+            close()
+        }
+        drawPath(arrowPath, arrowColor)
+        arrowPath.apply {
+            reset()
+            moveTo(center.x - arrowDist - arrowSz, center.y)
+            lineTo(center.x - arrowDist + arrowSz * 0.45f, center.y - arrowSz * 0.85f)
+            lineTo(center.x - arrowDist + arrowSz * 0.45f, center.y + arrowSz * 0.85f)
+            close()
+        }
+        drawPath(arrowPath, arrowColor)
+        arrowPath.apply {
+            reset()
+            moveTo(center.x + arrowDist + arrowSz, center.y)
+            lineTo(center.x + arrowDist - arrowSz * 0.45f, center.y - arrowSz * 0.85f)
+            lineTo(center.x + arrowDist - arrowSz * 0.45f, center.y + arrowSz * 0.85f)
+            close()
+        }
+        drawPath(arrowPath, arrowColor)
+
+        val knobCenter = center + knobOffset
+        drawCircle(Color(0x55000000), knobR, Offset(knobCenter.x, knobCenter.y + 3f))
+        drawCircle(Color(0xF0FFFDF5), knobR, knobCenter)
+        drawCircle(Color(0xFFE0B42D), knobR, knobCenter, style = Stroke(width = 2.0f))
+    }
+}
+

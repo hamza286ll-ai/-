@@ -4,9 +4,13 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.WindowInsetsSides
+import androidx.compose.foundation.layout.displayCutout
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.only
 import androidx.compose.foundation.layout.statusBars
+import androidx.compose.foundation.layout.union
 import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.Text
@@ -29,6 +33,7 @@ import com.example.ui.components.AdOfferDialog
 import com.example.ui.components.AnimalFarmShopSheet
 import com.example.ui.components.ButcherShopDialog
 import com.example.ui.components.CitiesBottomSheet
+import com.example.ui.components.CropMarketDialog
 import com.example.ui.components.GemPurchaseDialog
 import com.example.ui.components.GemWalletDialog
 import com.example.ui.components.LivestockMarketDialog
@@ -94,7 +99,11 @@ fun GameScreen(
             onExportClick = { viewModel.setShowExportDialog(true) },
             modifier = Modifier
                 .fillMaxWidth()
-                .windowInsetsPadding(WindowInsets.statusBars)
+                .windowInsetsPadding(
+                    WindowInsets.statusBars.union(
+                        WindowInsets.displayCutout.only(WindowInsetsSides.Horizontal + WindowInsetsSides.Top)
+                    )
+                )
         )
 
         ZerebaPenScene(
@@ -113,9 +122,15 @@ fun GameScreen(
             onDeliverLeadToMarket = viewModel::deliverLeadingAnimalToMarket,
             onDeliverLeadToButcher = viewModel::deliverLeadingAnimalToButcher,
             onPlantWheat = viewModel::plantAllWheat,
-            onSellWheat = viewModel::harvestAndSellWheat,
+            onSellWheat = viewModel::harvestWheat,
             onUpgradeWheat = viewModel::upgradeWheatField,
             onWheatPlotTap = viewModel::onWheatPlotTapped,
+            onPlantCorn = viewModel::plantAllCorn,
+            onHarvestCorn = viewModel::harvestCorn,
+            onUpgradeCorn = viewModel::upgradeCornField,
+            onCornPlotTap = viewModel::onCornPlotTapped,
+            onOpenCropMarket = { viewModel.setShowCropMarket(true) },
+            onSellAllCrops = viewModel::sellAllCropsAtMarket,
             onWatchAd10k = { viewModel.startAdBreak(AdRewardType.COINS_10K) },
             onOpenShop = { viewModel.setShowShopSheet(true) },
             onOpenMarket = { viewModel.setShowLivestockMarket(true) },
@@ -137,6 +152,7 @@ fun GameScreen(
             onUpgradeQuality = viewModel::upgradeQuality,
             onUpgradeEquipment = viewModel::upgradeEquipment,
             onUpgradeWheat = viewModel::upgradeWheatField,
+            onUpgradeCorn = viewModel::upgradeCornField,
             onUpgradePen = viewModel::upgradePen,
             onHireWorker = viewModel::hireWorker,
             onBuyFeed = viewModel::buyFeed,
@@ -228,6 +244,20 @@ fun GameScreen(
             onHarvestMeat = viewModel::harvestMeatFromAnimal,
             onSellMeat = viewModel::sellMeat,
             onDismiss = { viewModel.setShowButcherShop(false) }
+        )
+    }
+
+    if (state.showCropMarket) {
+        CropMarketDialog(
+            state = state,
+            onSellWheat = viewModel::sellWheatAtCropMarket,
+            onSellCorn = viewModel::sellCornAtCropMarket,
+            onSellAllCrops = viewModel::sellAllCropsAtMarket,
+            onHarvestWheat = viewModel::harvestWheat,
+            onHarvestCorn = viewModel::harvestCorn,
+            onUpgradeWheat = viewModel::upgradeWheatField,
+            onUpgradeCorn = viewModel::upgradeCornField,
+            onDismiss = { viewModel.setShowCropMarket(false) }
         )
     }
 

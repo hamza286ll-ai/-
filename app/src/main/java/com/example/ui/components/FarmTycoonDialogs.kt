@@ -21,6 +21,7 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.rounded.Agriculture
 import androidx.compose.material.icons.rounded.AutoAwesome
 import androidx.compose.material.icons.rounded.Build
 import androidx.compose.material.icons.rounded.CheckCircle
@@ -106,6 +107,7 @@ fun AnimalFarmShopSheet(
     onUpgradeQuality: () -> Unit,
     onUpgradeEquipment: () -> Unit,
     onUpgradeWheat: () -> Unit,
+    onUpgradeCorn: () -> Unit,
     onUpgradePen: () -> Unit,
     onHireWorker: () -> Unit,
     onBuyFeed: () -> Unit,
@@ -208,6 +210,7 @@ fun AnimalFarmShopSheet(
                             onUpgradeQuality = onUpgradeQuality,
                             onUpgradeEquipment = onUpgradeEquipment,
                             onUpgradeWheat = onUpgradeWheat,
+                            onUpgradeCorn = onUpgradeCorn,
                             onUpgradePen = onUpgradePen,
                             onHireWorker = onHireWorker,
                             onBuyFeed = onBuyFeed,
@@ -414,6 +417,7 @@ private fun UpgradesTabContent(
     onUpgradeQuality: () -> Unit,
     onUpgradeEquipment: () -> Unit,
     onUpgradeWheat: () -> Unit,
+    onUpgradeCorn: () -> Unit,
     onUpgradePen: () -> Unit,
     onHireWorker: () -> Unit,
     onBuyFeed: () -> Unit,
@@ -424,7 +428,10 @@ private fun UpgradesTabContent(
 ) {
     UpgradeRowCard("سرعة الإنتاج (Lv.${state.speedLevel})", "يقلل زمن إنتاج المنتجات والأرباح", state.speedUpgradeCost, Icons.Rounded.Speed, PalmGreen, state.coins >= state.speedUpgradeCost, "btn_up_speed", onUpgradeSpeed)
     if (state.wheatCanUpgrade) {
-        UpgradeRowCard("تطوير حقل القمح (${state.wheatSquareCount}□ → ${state.wheatSquareCount + 1}□)", "يزيد مربع قمح جديد — المربع يتباع بـ 1K!", state.wheatUpgradeCost, Icons.Rounded.Grass, Color(0xFFD97706), state.coins >= state.wheatUpgradeCost, "btn_up_wheat", onUpgradeWheat)
+        UpgradeRowCard("تطوير حقل القمح (${state.wheatSquareCount}□ → ${state.wheatSquareCount + 1}□)", "حوض قمح كبير جديد — يتباع بـ 1K في سوق المحاصيل!", state.wheatUpgradeCost, Icons.Rounded.Grass, Color(0xFFD97706), state.coins >= state.wheatUpgradeCost, "btn_up_wheat", onUpgradeWheat)
+    }
+    if (state.cornCanUpgrade) {
+        UpgradeRowCard("تطوير حقل الذرة (${state.cornSquareCount}□ → ${state.cornSquareCount + 1}□)", "حوض ذرة كبير جديد — يتباع بـ 1.5K في سوق المحاصيل!", state.cornUpgradeCost, Icons.Rounded.Agriculture, Color(0xFF2E7D32), state.coins >= state.cornUpgradeCost, "btn_up_corn", onUpgradeCorn)
     }
     UpgradeRowCard("جودة المنتجات (Lv.${state.qualityLevel})", "يرفع قيمة كل الحليب والبيض والصوف +20%", state.qualityUpgradeCost, Icons.Rounded.Star, CoinGoldDarkCompat, state.coins >= state.qualityUpgradeCost, "btn_up_quality", onUpgradeQuality)
     UpgradeRowCard("المعدات الزراعية (Lv.${state.equipmentLevel})", "يسرّع المزرعة ويرفع سعر الفراء", state.equipmentUpgradeCost, Icons.Rounded.Build, PetrolBlue, state.coins >= state.equipmentUpgradeCost, "btn_up_equipment", onUpgradeEquipment)

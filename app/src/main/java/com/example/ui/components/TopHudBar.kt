@@ -5,6 +5,7 @@ import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
@@ -73,7 +74,7 @@ fun TopHudBar(
 ) {
     val claimableQuests = state.claimableQuestsCount
 
-    Column(
+    BoxWithConstraints(
         modifier = modifier
             .fillMaxWidth()
             .background(
@@ -81,15 +82,19 @@ fun TopHudBar(
                     colors = listOf(PalmGreenDark, Color(0xFF1A4F24))
                 )
             )
-            .padding(horizontal = 10.dp, vertical = 6.dp),
-        verticalArrangement = Arrangement.spacedBy(5.dp)
+            .padding(horizontal = 10.dp, vertical = 5.dp)
     ) {
-        // Row 1: Coins | Gems | Level + XP Bar | Quests | Pause/Settings
-        Row(
+        val isWideLandscape = maxWidth >= 560.dp
+        Column(
             modifier = Modifier.fillMaxWidth(),
-            horizontalArrangement = Arrangement.spacedBy(6.dp),
-            verticalAlignment = Alignment.CenterVertically
+            verticalArrangement = Arrangement.spacedBy(if (isWideLandscape) 0.dp else 5.dp)
         ) {
+            // Row 1: Coins | Gems | Level + XP Bar | (Stage + Status on Landscape) | Quests | Pause/Settings
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.spacedBy(6.dp),
+                verticalAlignment = Alignment.CenterVertically
+            ) {
             // Coins Pill
             Surface(
                 modifier = Modifier
@@ -241,6 +246,48 @@ fun TopHudBar(
                 }
             }
 
+            if (isWideLandscape) {
+                StatusBadgeChip(
+                    icon = Icons.Rounded.AutoAwesome,
+                    label = "م${state.farmStage.level}: ${state.farmStage.titleAr}",
+                    bg = PetrolBlue,
+                    fg = Color.White
+                )
+                if (state.isFeedActive) {
+                    StatusBadgeChip(
+                        icon = Icons.Rounded.Grass,
+                        label = "علف ${GameFormat.timer(state.feedRemainingSec)}",
+                        bg = PalmGreenBright,
+                        fg = Color.White
+                    )
+                }
+                if (state.sickCountInCity > 0) {
+                    StatusBadgeChip(
+                        icon = Icons.Rounded.Warning,
+                        label = "${state.sickCountInCity} عيان",
+                        bg = SickRed,
+                        fg = Color.White
+                    )
+                }
+                if (state.usdExport > 0L || state.isCityUnlocked(CityId.PORT_SUDAN)) {
+                    Surface(
+                        modifier = Modifier
+                            .clip(RoundedCornerShape(50))
+                            .clickable(onClick = onExportClick)
+                            .testTag("hud_usd_chip"),
+                        color = ExportDollarGreen,
+                        shape = RoundedCornerShape(50)
+                    ) {
+                        Text(
+                            text = "${GameFormat.coins(state.usdExport)}$",
+                            style = MaterialTheme.typography.labelMedium.copy(fontSize = 10.sp),
+                            color = Color.White,
+                            modifier = Modifier.padding(horizontal = 9.dp, vertical = 4.dp)
+                        )
+                    }
+                }
+            }
+
             // Quests button with live claimable badge
             Box {
                 Surface(
@@ -306,7 +353,8 @@ fun TopHudBar(
             }
         }
 
-        // Row 2: Live stage & compact status chips (only what's active!)
+        if (!isWideLandscape) {
+        // Row 2: Live stage & compact status chips (portrait only)
         LazyRow(
             horizontalArrangement = Arrangement.spacedBy(6.dp),
             verticalAlignment = Alignment.CenterVertically
@@ -368,6 +416,8 @@ fun TopHudBar(
                     }
                 }
             }
+        }
+        }
         }
     }
 }

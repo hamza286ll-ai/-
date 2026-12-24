@@ -48,6 +48,10 @@ class SouqRepository(private val dao: SouqDao) {
             claimedQuestsRaw = "",
             wheatFieldLevel = 1,
             wheatPlotsRaw = "",
+            cornFieldLevel = 1,
+            cornPlotsRaw = "",
+            storedWheat = 0,
+            storedCorn = 0,
             lastSavedMs = System.currentTimeMillis()
         )
         dao.saveGameState(initial)
@@ -160,6 +164,10 @@ class SouqRepository(private val dao: SouqDao) {
                 claimedQuestsRaw = claimedRaw,
                 wheatFieldLevel = state.wheatFieldLevel,
                 wheatPlotsRaw = GameUiState.encodeWheatPlots(state.wheatPlots),
+                cornFieldLevel = state.cornFieldLevel,
+                cornPlotsRaw = GameUiState.encodeCropPlots(state.cornPlots),
+                storedWheat = state.storedWheat,
+                storedCorn = state.storedCorn,
                 lastSavedMs = System.currentTimeMillis()
             )
         )
